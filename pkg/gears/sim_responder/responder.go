@@ -54,12 +54,27 @@ type Responder struct {
 	baseDelay time.Duration
 }
 
+// effectiveDefaults is the response's starting values: the spec's responder
+// defaults, with the gear's own default laid over them key by key. The spec is
+// the protocol's answer; the gear's configuration can change it for one run.
+func effectiveDefaults(spec *sdl.Spec, fromConfig map[string]string) map[string]string {
+	out := make(map[string]string, len(spec.Simulation.ResponderDefaults)+len(fromConfig))
+	for de, v := range spec.Simulation.ResponderDefaults {
+		out[strconv.Itoa(de)] = v.Raw
+	}
+	for k, v := range fromConfig {
+		out[k] = v
+	}
+	return out
+}
+
 // NewResponder creates a new responder.
 func NewResponder(spec *sdl.Spec, meta *sdl.FieldMeta, cfg Config, idgen sdk.IDGenerator) *Responder {
 	src := rand.NewPCG(uint64(time.Now().UnixNano()), 0)
 	if cfg.Seed != 0 {
 		src = rand.NewPCG(uint64(cfg.Seed), uint64(cfg.Seed>>32))
 	}
+	cfg.Default = effectiveDefaults(spec, cfg.Default)
 	baseDelay, _ := ParseDelay(cfg.Delay)
 	// Validate refuses a timezone that does not resolve, so a failure here falls back to
 	// the machine's zone.
@@ -223,8 +238,11 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 		return nil, fmt.Errorf("response MTI %q not in catalog", respMTI)
 	}
 
-	// Build response fields
-	respFields := make(map[int]string)
+	// Build response fields. The values keep the shape the codec gave them:
+	// binary fields are []byte and a text field is a string. Converting a
+	// binary field to string and back would make the encoder treat it as text,
+	// which is the bug the codec's binary round trip already fixed.
+	respFields := make(map[int]any)
 
 	// 1. Echo: copy fields from request that are valid in response
 	if reqMsg.Flow == "request" && respMsg.Flow == "response" {
@@ -307,11 +325,23 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 		Data: make(map[string]any),
 	}
 
-	// Propagate transport routing metadata so the reply returns on the
-	// connection the request arrived on (io gear server mode routes by
-	// conn.id). Without this the response has no way home.
-	if connID, ok := req.Metadata["conn.id"]; ok {
-		resp.Metadata["conn.id"] = connID
+	// Propagate transport metadata so the reply returns on the connection the
+	// request arrived on and keeps the protocol header it must answer with.
+	// conn.id is what server mode routes by; the raw header is what the io
+	// gear echoes and swaps the TPDU in; src/dst rebuild a header when there is
+	// no raw one; peer.ip is the fallback when the connection was replaced.
+	// None of these are message fields, and a responder that dropped them
+	// would answer on a fresh connection with a header built from nothing.
+	for _, key := range []string{
+		"conn.id",
+		"iso8583.raw_header",
+		"iso8583.src_id",
+		"iso8583.dst_id",
+		"peer.ip",
+	} {
+		if val, ok := req.Metadata[key]; ok {
+			resp.Metadata[key] = val
+		}
 	}
 
 	// Populate Data for the downstream codec, which reads via dot-aware Get:
@@ -328,7 +358,7 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 }
 
 // echoValidFields copies request fields that are valid in the response MTI.
-func (r *Responder) echoValidFields(req *fluxmsg.FluxMsg, respFields map[int]string, respMTI string) {
+func (r *Responder) echoValidFields(req *fluxmsg.FluxMsg, respFields map[int]any, respMTI string) {
 	if _, ok := r.spec.Messages.Catalog[respMTI]; !ok {
 		return
 	}
@@ -354,11 +384,16 @@ func (r *Responder) echoValidFields(req *fluxmsg.FluxMsg, respFields map[int]str
 			continue
 		}
 
-		// Get value from request (dot-aware: the codec nests dotted keys)
+		// Get value from request (dot-aware: the codec nests dotted keys) and
+		// keep its shape. A binary field is []byte on purpose; copying it into
+		// the response as a string would lose what the encoder needs to know.
 		key := fmt.Sprintf("iso8583.field.%d", fieldID)
 		if val, ok := getField(req, key); ok {
-			if s, ok := asString(val); ok {
-				respFields[fieldID] = s
+			switch v := val.(type) {
+			case string:
+				respFields[fieldID] = v
+			case []byte:
+				respFields[fieldID] = append([]byte(nil), v...)
 			}
 		}
 	}
@@ -465,7 +500,7 @@ func (r *Responder) resolveFieldKey(key string) int {
 }
 
 // expandMacro expands a macro string into a concrete value.
-func (r *Responder) expandMacro(template string, fieldID int, req *fluxmsg.FluxMsg, respFields map[int]string) string {
+func (r *Responder) expandMacro(template string, fieldID int, req *fluxmsg.FluxMsg, respFields map[int]any) string {
 	if !strings.HasPrefix(template, "$") {
 		return template
 	}

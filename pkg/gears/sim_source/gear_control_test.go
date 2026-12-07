@@ -432,6 +432,20 @@ func TestGear_RateCommand(t *testing.T) {
 	g.rateEngine.mu.Unlock()
 }
 
+// The rate a run controller sends with sim.start is the rate the run goes at,
+// not the rate of the source's own configuration.
+func TestGear_StartAppliesTheRateItCarries(t *testing.T) {
+	g, _ := newControlGear(t, controlTestConfig())
+	g.rateEngine.Ticker()
+
+	g.handleControlCommand(ctrl.Command{Cmd: ctrl.CmdSimStart, Args: map[string]string{"tps": "250.000000", "shape": "constant"}})
+	t.Cleanup(func() { g.handleControlCommand(ctrl.Command{Cmd: ctrl.CmdSimStop}) })
+
+	g.rateEngine.mu.Lock()
+	assert.Equal(t, 4*time.Millisecond, g.rateEngine.calculateInterval(), "sim.start did not apply its rate")
+	g.rateEngine.mu.Unlock()
+}
+
 func TestValidateShape(t *testing.T) {
 	for _, shape := range []string{"", "constant", "ramp"} {
 		assert.NoError(t, validateShape(shape), shape)

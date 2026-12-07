@@ -22,10 +22,14 @@ import (
 
 	"github.com/jaab-tech/fluxrig-ent/pkg/gears/simmacro"
 	"github.com/jaab-tech/fluxrig/pkg/bus"
+	"github.com/nats-io/nats.go"
+
 	"github.com/jaab-tech/fluxrig/pkg/ctrl"
+
 	"github.com/jaab-tech/fluxrig/pkg/fluxmsg"
 	"github.com/jaab-tech/fluxrig/pkg/gears/native/iso8583/codec/sdl"
 	"github.com/jaab-tech/fluxrig/pkg/manager"
+	"github.com/jaab-tech/fluxrig/pkg/runstats"
 	"github.com/jaab-tech/fluxrig/pkg/sdk"
 )
 
@@ -43,6 +47,7 @@ type Gear struct {
 
 	mu         sync.Mutex
 	liveLoops  atomic.Int64 // the generation loops that have not ended
+	run        *sourceRun   // counters of the current run; a sim.start that begins a run makes a new one
 	running    bool
 	stopCh     chan struct{}
 	genDone    chan struct{} // closed when the running generation loop exits; nil when none is running
@@ -53,11 +58,23 @@ type Gear struct {
 	bus   bus.Bus
 	mgr   manager.Manager
 	cp    ctrl.ControlPlane
+	// reports is where run reports go, and rack the Rack this gear runs on:
+	// the report subject names it, and the bus's permissions vouch for it.
+	reports runstats.Publisher
+	rack    string
 }
 
 // Init loads configuration and prepares the gear.
 func (g *Gear) Init(ctx sdk.GearContext) error {
 	g.name = ctx.GearName()
+	if rn, ok := ctx.(interface{ RackName() string }); ok {
+		g.rack = rn.RackName()
+	}
+	if b := ctx.Bus(); b != nil {
+		if nc, ok := b.Core().(*nats.Conn); ok && nc != nil {
+			g.reports = nc
+		}
+	}
 	g.logger = ctx.Logger().With("type", "sim_source")
 	g.idgen = ctx.IDGen()
 	g.bus = ctx.Bus()
@@ -423,7 +440,7 @@ func (g *Gear) loadSpec(ctx sdk.GearContext) error {
 }
 
 // readSpecContent loads the spec from the store. The spec is a store reference such as
-// iso8583-v87-ascii:v3.0.0: reading one from a file path is not supported, and the error
+// iso8583-v87-ascii:v3.1.0: reading one from a file path is not supported, and the error
 // says why the store did not give it, not only that a file cannot be read.
 func (g *Gear) readSpecContent(ctx sdk.GearContext) ([]byte, error) {
 	if g.mgr == nil {
@@ -500,6 +517,12 @@ func (g *Gear) startGeneration(ctx context.Context) {
 		return
 	}
 	g.running = true
+	if g.run == nil {
+		g.run = &sourceRun{started: time.Now().UnixNano()}
+	}
+	// The loop counts into the run it started in. A later run gets its own
+	// counter, so this loop's count cannot leak into it.
+	rc := g.run
 	// The loop keeps the channel it started with. A later sim.stop closes it and a later
 	// sim.start makes a new one: reading g.stopCh again on every turn would hand the old
 	// loop the new channel, and it would never end.
@@ -520,6 +543,14 @@ func (g *Gear) startGeneration(ctx context.Context) {
 	g.liveLoops.Add(1)
 	go func() {
 		defer close(done)
+		// A run that ends on its own (its duration passed) has no sim.stop to
+		// report it. It reports to the gear that started it, once the loop has
+		// exited. A sim.stop reports the same run, and only the first report goes.
+		defer func() {
+			if rc.controller != "" {
+				go g.publishStats(rc.controller, rc, done)
+			}
+		}()
 		defer g.liveLoops.Add(-1)
 		ticker := g.rateEngine.Ticker()
 		defer ticker.Stop()
@@ -553,6 +584,7 @@ func (g *Gear) startGeneration(ctx context.Context) {
 				}
 				if msg != nil {
 					emit(msg)
+					rc.sent.Add(1)
 				}
 			}
 		}
@@ -678,11 +710,21 @@ func (g *Gear) handleControlCommand(cmd ctrl.Command) {
 	switch cmd.Cmd {
 	case ctrl.CmdSimStart:
 		g.logger.Info("Received sim.start command", "args", cmd.Args)
+		g.mu.Lock()
+		if !g.running {
+			g.run = &sourceRun{id: cmd.Args[runstats.RunKey], started: time.Now().UnixNano(), controller: cmd.Src}
+		}
+		g.mu.Unlock()
 		if seed, ok := g.seedArg(cmd); ok {
 			g.mu.Lock()
 			g.cfg.Seed = seed
 			g.mu.Unlock()
 			g.generator.Reseed(seed)
+		}
+		// A run controller asks for the rate of its test case on start, so
+		// the run goes at the rate its criteria are measured against.
+		if _, ok := cmd.Args["tps"]; ok {
+			g.applyRate(cmd.Args)
 		}
 		// startGeneration guards on running internally: do NOT pre-set
 		// it here, or the guard exits without spawning the loop.
@@ -712,7 +754,11 @@ func (g *Gear) handleControlCommand(cmd ctrl.Command) {
 		g.mu.Lock()
 		g.running = false
 		g.closeStopLocked()
+		rc, done := g.run, g.genDone
 		g.mu.Unlock()
+		// The counters go back to the gear that stopped the run, once the
+		// generation loop that ran it has exited and the count is final.
+		go g.publishStats(cmd.Src, rc, done)
 	case ctrl.CmdSimRate:
 		g.logger.Info("Received sim.rate command", "args", cmd.Args)
 		g.applyRate(cmd.Args)
@@ -763,4 +809,49 @@ func isSensitive(class string) bool {
 	default:
 		return false
 	}
+}
+
+// sourceRun is the counter of one run of a sim_source.
+type sourceRun struct {
+	id         string
+	started    int64
+	controller string // the gear that started the run; it receives the counters
+	sent       atomic.Uint64
+	reported   sync.Once // the counters go out once, whichever way the run ends
+}
+
+// publishStats waits for the generation loop of the run to exit, so the count is
+// final, and then sends the counters to the gear that stopped the run. done is
+// the loop's exit channel as it was when the run stopped, so a sim.start that
+// follows cannot move the wait onto a loop that belongs to the next run. An
+// empty destination means nobody asked for the counters.
+func (g *Gear) publishStats(to string, rc *sourceRun, done chan struct{}) {
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(generationLoopExitTimeout):
+			g.logger.Warn("Stats sent before the generation loop exited")
+		}
+	}
+	if to == "" || rc == nil {
+		return
+	}
+	if g.reports == nil || g.rack == "" {
+		g.logger.Warn("No bus connection or Rack name; the run report is not sent", "controller", to)
+		return
+	}
+	rc.reported.Do(func() {
+		counts := runstats.Report{
+			Gear:      g.name,
+			Role:      runstats.RoleSource,
+			Protocol:  "iso8583",
+			RunID:     rc.id,
+			StartedAt: rc.started,
+			StoppedAt: time.Now().UnixNano(),
+			Sent:      rc.sent.Load(),
+		}
+		if err := runstats.Send(g.reports, to, g.rack, counts); err != nil {
+			g.logger.Warn("Cannot send the run report", "controller", to, "error", err)
+		}
+	})
 }

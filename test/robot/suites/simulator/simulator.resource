@@ -18,7 +18,7 @@ ${REPORT_DIR}    ${CURDIR}/../results
 
 *** Keywords ***
 Seed Mixer Store With Reference Spec
-    [Documentation]    Store the engine's v87 spec in the Mixer CAS as iso8583-v87-ascii:v3.0.0.
+    [Documentation]    Store the engine's v87 spec in the Mixer CAS as iso8583-v87-ascii:v3.1.0.
     ...    The blob is named by the SHA-256 of the file, computed here, so an
     ...    edit to the engine's spec does not leave the suite naming a stale blob.
     [Arguments]    ${mixer_dir}
@@ -27,7 +27,7 @@ Seed Mixer Store With Reference Spec
     ${dir}=    Set Variable    ${mixer_dir}/data/store/blobs/${sha}[:2]
     Create Directory    ${dir}
     Copy File    ${spec}    ${dir}/${sha}
-    Create File    ${mixer_dir}/data/store/index.json    {"Specs": {"iso8583-v87-ascii": {"v3.0.0": "${sha}"}}, "Scenarios": {}}
+    Create File    ${mixer_dir}/data/store/index.json    {"Specs": {"iso8583-v87-ascii": {"v3.1.0": "${sha}"}}, "Scenarios": {}}
 
 # Simulator-specific message handling
 

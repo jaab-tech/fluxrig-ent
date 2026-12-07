@@ -175,7 +175,7 @@ Initialize Sim Responder Suite
     Copy File    ${suite_path}/specs/rules.yaml    ${WORK_DIR}/rack/specs/rules.yaml
     # Seed the mixer CAS with the v87 spec blob, same as the source
     # suite: without it the responder gear cannot resolve its
-    # iso8583-v87-ascii:v3.0.0 store reference and Init fails.
+    # iso8583-v87-ascii:v3.1.0 store reference and Init fails.
     Seed Mixer Store With Reference Spec    ${WORK_DIR}/mixer
 
     Generate Cluster Key    work_dir=${WORK_DIR}/mixer

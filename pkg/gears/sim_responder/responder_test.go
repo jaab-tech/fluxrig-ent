@@ -100,8 +100,9 @@ func TestResponder_EchoValidFields(t *testing.T) {
 	assert.Equal(t, "5000", getRespField(resp, "iso8583.field.4"))
 	// PAN (DE 2) is NOT valid in response MTI 0110 per reference spec, so NOT echoed
 	assert.Empty(t, getRespField(resp, "iso8583.field.2"))
-	// Terminal ID (DE 41) is NOT valid in response MTI 0110 per reference spec, so NOT echoed
-	assert.Empty(t, getRespField(resp, "iso8583.field.41"))
+	// Terminal ID (DE 41) is echoed in 0110 (response_value: echo), so a reply
+	// pairs with its request by terminal and STAN
+	assert.Equal(t, "TERM0001", getRespField(resp, "iso8583.field.41"))
 }
 
 func TestResponder_ConditionalRules(t *testing.T) {
@@ -341,6 +342,83 @@ func TestResponder_ResetCountersReseedsTheRNG(t *testing.T) {
 	after := authFieldValues(t, resp2)
 
 	assert.Equal(t, before, after, "ResetCounters did not reseed the RNG: the replies after a reset did not replay the first run")
+}
+
+func TestResponder_EchoKeepsBinaryFields(t *testing.T) {
+	spec := &sdl.Spec{}
+	spec.Messages.Catalog = map[string]sdl.Message{
+		"0200": {Name: "Request", Flow: "request", PairsWith: "0210"},
+		"0210": {Name: "Response", Flow: "response", PairsWith: "0200"},
+	}
+	spec.Fields = map[int]sdl.Field{
+		55: {
+			Name:  "ICC Data",
+			Alias: "icc_data",
+			Messages: []sdl.MessageRule{
+				{MTI: "0210", ResponseValue: "echo"},
+			},
+		},
+	}
+	meta := &sdl.FieldMeta{
+		Aliases:   map[int]string{55: "icc_data"},
+		IDByAlias: map[string]int{"icc_data": 55},
+	}
+
+	responder := NewResponder(spec, meta, Config{}, &mockIDGenerator{})
+	responder.SetLogger(slog.New(slog.NewTextHandler(&testingLogWriter{t}, nil)))
+
+	// Non-UTF8 bytes are how the codec stores a binary field on decode.
+	payload := []byte{0x9F, 0x02, 0x06, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00}
+	req := &fluxmsg.FluxMsg{
+		FluxID:   func() uuid.UUID { id, _ := uuid.NewV7(); return id }(),
+		Metadata: map[string]string{"iso8583.mti": "0200"},
+		Data:     map[string]any{"iso8583.field.55": payload},
+	}
+
+	resp, err := responder.ProcessRequest(context.Background(), req)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+
+	got, ok := getRespField(resp, "iso8583.field.55").([]byte)
+	require.True(t, ok, "binary field echoed as %T, want []byte", getRespField(resp, "iso8583.field.55"))
+	assert.Equal(t, payload, got)
+	assert.Equal(t, payload, getRespField(resp, "icc_data"))
+}
+
+func TestResponder_PropagatesTransportMetadata(t *testing.T) {
+	spec := &sdl.Spec{}
+	spec.Messages.Catalog = map[string]sdl.Message{
+		"0200": {Name: "Request", Flow: "request", PairsWith: "0210"},
+		"0210": {Name: "Response", Flow: "response", PairsWith: "0200"},
+	}
+
+	responder := NewResponder(spec, &sdl.FieldMeta{}, Config{}, &mockIDGenerator{})
+	responder.SetLogger(slog.New(slog.NewTextHandler(&testingLogWriter{t}, nil)))
+
+	req := &fluxmsg.FluxMsg{
+		FluxID: func() uuid.UUID { id, _ := uuid.NewV7(); return id }(),
+		Metadata: map[string]string{
+			"iso8583.mti":        "0200",
+			"conn.id":            "conn-7",
+			"iso8583.raw_header": "hex:6000000008",
+			"iso8583.src_id":     "112233",
+			"iso8583.dst_id":     "445566",
+			"peer.ip":            "10.1.2.3",
+			"codec.spec_version": "0.2.0",
+			"unrelated.metadata": "dropped",
+		},
+	}
+
+	resp, err := responder.ProcessRequest(context.Background(), req)
+	require.NoError(t, err)
+	require.NotNil(t, resp)
+
+	assert.Equal(t, "conn-7", resp.Metadata["conn.id"])
+	assert.Equal(t, "hex:6000000008", resp.Metadata["iso8583.raw_header"])
+	assert.Equal(t, "112233", resp.Metadata["iso8583.src_id"])
+	assert.Equal(t, "445566", resp.Metadata["iso8583.dst_id"])
+	assert.Equal(t, "10.1.2.3", resp.Metadata["peer.ip"])
+	assert.NotContains(t, resp.Metadata, "unrelated.metadata")
 }
 
 func TestConfig_ParseDelay(t *testing.T) {
