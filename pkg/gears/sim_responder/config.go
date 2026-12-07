@@ -48,7 +48,9 @@ type Config struct {
 	// prior behavior: output timestamps track when the gear actually ran.
 	DeterministicClock bool `json:"deterministic_clock" yaml:"deterministic_clock"`
 
-	// Default response field values.
+	// Default response field values, applied over the spec's responder defaults:
+	// a key set here wins over the same key in the spec. A responder with no
+	// default in either place answers with only the fields its rules set.
 	// Keys can be field numbers ("39") or aliases ("resp_code").
 	Default map[string]string `json:"default" yaml:"default"`
 
@@ -77,9 +79,6 @@ func DefaultConfig() Config {
 	return Config{
 		Trigger: "on_load",
 		Delay:   "50ms",
-		Default: map[string]string{
-			"39": "00", // approved
-		},
 	}
 }
 

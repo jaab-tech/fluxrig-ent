@@ -16,12 +16,17 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/jaab-tech/fluxrig/pkg/bus"
+	"github.com/nats-io/nats.go"
+
 	"github.com/jaab-tech/fluxrig/pkg/ctrl"
+
 	"github.com/jaab-tech/fluxrig/pkg/fluxmsg"
 	"github.com/jaab-tech/fluxrig/pkg/gears/native/iso8583/codec/sdl"
 	"github.com/jaab-tech/fluxrig/pkg/manager"
+	"github.com/jaab-tech/fluxrig/pkg/runstats"
 	"github.com/jaab-tech/fluxrig/pkg/sdk"
 )
 
@@ -54,11 +59,25 @@ type Gear struct {
 	bus   bus.Bus
 	mgr   manager.Manager
 	cp    ctrl.ControlPlane
+	// reports is where run reports go, and rack the Rack this gear runs on:
+	// the report subject names it, and the bus's permissions vouch for it.
+	reports runstats.Publisher
+	rack    string
+	// counts is the run tally, guarded by mu, reported on sim.stop.
+	counts runstats.Report
 }
 
 // Init loads configuration and prepares the gear.
 func (g *Gear) Init(ctx sdk.GearContext) error {
 	g.name = ctx.GearName()
+	if rn, ok := ctx.(interface{ RackName() string }); ok {
+		g.rack = rn.RackName()
+	}
+	if b := ctx.Bus(); b != nil {
+		if nc, ok := b.Core().(*nats.Conn); ok && nc != nil {
+			g.reports = nc
+		}
+	}
 	g.logger = ctx.Logger().With("type", "sim_responder")
 	g.idgen = ctx.IDGen()
 	g.bus = ctx.Bus()
@@ -232,6 +251,10 @@ func (g *Gear) ProcessPort(ctx context.Context, port string, msg *fluxmsg.FluxMs
 	g.mu.Lock()
 	paused := g.paused
 	emit := g.emit
+	g.counts.Received++
+	if paused {
+		g.counts.Dropped++
+	}
 	g.mu.Unlock()
 	if paused {
 		// Paused via sim.stop or trigger=on_control before sim.start.
@@ -244,6 +267,7 @@ func (g *Gear) ProcessPort(ctx context.Context, port string, msg *fluxmsg.FluxMs
 	resp, err := g.responder.ProcessRequest(ctx, msg)
 	if err != nil {
 		g.logger.Error("Failed to process request", "error", err)
+		g.countError()
 		return err
 	}
 
@@ -253,6 +277,7 @@ func (g *Gear) ProcessPort(ctx context.Context, port string, msg *fluxmsg.FluxMs
 			g.logger.Warn("Dropping a response: the gear is not started", "flux.id", msg.FluxID.String())
 			return nil
 		}
+		g.countAnswered(responseCode(resp), serviceTime(msg))
 		// Emit response on "out" port
 		emit(resp)
 	}
@@ -335,7 +360,7 @@ func (g *Gear) loadSpec(ctx sdk.GearContext) error {
 }
 
 // readSpecContent loads the spec from the store. The spec is a store reference such as
-// iso8583-v87-ascii:v3.0.0: reading one from a file path is not supported, and the error
+// iso8583-v87-ascii:v3.1.0: reading one from a file path is not supported, and the error
 // says why the store did not give it, not only that a file cannot be read.
 func (g *Gear) readSpecContent(ctx sdk.GearContext) ([]byte, error) {
 	if g.mgr == nil {
@@ -410,12 +435,27 @@ func (g *Gear) handleControlCommand(cmd ctrl.Command) {
 	switch cmd.Cmd {
 	case ctrl.CmdSimStart:
 		g.logger.Info("Received sim.start command, resuming")
+		// Every sim.start opens a run, also on a responder already answering
+		// (trigger on_load): the run controller names the run it reports to.
+		g.counts = newCounts(g.name, cmd.Args[runstats.RunKey])
 		g.paused = false
 		g.running = true
 	case ctrl.CmdSimStop:
 		g.logger.Info("Received sim.stop command, pausing")
 		g.paused = true
 		g.running = false
+		// The run ends here: the snapshot is taken under the lock, so a request
+		// that is handled after this point is not part of the run.
+		snap := g.snapshotLocked()
+		// What can be decided now is decided here, so a report that cannot go
+		// out is logged before the command returns, not by a goroutine later.
+		switch {
+		case cmd.Src == "":
+		case g.reports == nil || g.rack == "":
+			g.logger.Warn("No bus connection or Rack name; the run report is not sent", "controller", cmd.Src)
+		default:
+			go g.sendStats(cmd.Src, snap)
+		}
 	case ctrl.CmdSimReset:
 		g.logger.Info("Received sim.reset command, clearing sequence counters")
 		g.responder.ResetCounters()
@@ -455,3 +495,91 @@ func isSensitive(class string) bool {
 var _ sdk.NativeGear = (*Gear)(nil)
 var _ sdk.Manifested = (*Gear)(nil)
 var _ sdk.PortedGear = (*Gear)(nil)
+
+// newCounts starts a run's tally for the named responder.
+func newCounts(name, runID string) runstats.Report {
+	return runstats.Report{
+		Gear:      name,
+		Role:      runstats.RoleResponder,
+		Protocol:  "iso8583",
+		RunID:     runID,
+		StartedAt: time.Now().UnixNano(),
+		Codes:     map[string]uint64{},
+		Latency:   &runstats.Histogram{},
+	}
+}
+
+// serviceTime is how long the request has been in the Mixer's hands, measured
+// from the moment the io gear received it. Zero when the request carries no
+// receipt time.
+func serviceTime(req *fluxmsg.FluxMsg) time.Duration {
+	if req.TSInit == 0 {
+		return 0
+	}
+	return time.Since(time.Unix(0, req.TSInit))
+}
+
+// responseCode reads the response code (DE 39) of an answer, or "" when the
+// answer carries none.
+func responseCode(resp *fluxmsg.FluxMsg) string {
+	v, ok := resp.Get("iso8583.field.39")
+	if !ok {
+		return ""
+	}
+	code, _ := v.(string)
+	return code
+}
+
+func (g *Gear) countError() {
+	g.mu.Lock()
+	g.counts.Errors++
+	g.mu.Unlock()
+}
+
+func (g *Gear) countAnswered(code string, latency time.Duration) {
+	g.mu.Lock()
+	g.counts.Answered++
+	if code != "" {
+		if g.counts.Codes == nil {
+			g.counts.Codes = map[string]uint64{}
+		}
+		g.counts.Codes[code]++
+	}
+	if latency > 0 {
+		if g.counts.Latency == nil {
+			g.counts.Latency = &runstats.Histogram{}
+		}
+		g.counts.Latency.Observe(latency)
+	}
+	g.mu.Unlock()
+}
+
+// snapshotLocked copies the run tally. The caller holds mu.
+func (g *Gear) snapshotLocked() runstats.Report {
+	c := g.counts
+	c.StoppedAt = time.Now().UnixNano()
+	c.Codes = make(map[string]uint64, len(g.counts.Codes))
+	for code, n := range g.counts.Codes {
+		c.Codes[code] = n
+	}
+	if g.counts.Latency != nil {
+		h := *g.counts.Latency
+		c.Latency = &h
+	}
+	return c
+}
+
+// sendStats sends a run tally to the gear that stopped the run. An empty
+// destination means nobody asked for the counters.
+func (g *Gear) sendStats(to string, snap runstats.Report) {
+	if to == "" {
+		return
+	}
+	if g.reports == nil || g.rack == "" {
+		g.logger.Warn("No bus connection or Rack name; the run report is not sent", "controller", to)
+		return
+	}
+	if err := runstats.Send(g.reports, to, g.rack, snap); err != nil {
+		g.logger.Warn("Cannot send the run report", "controller", to, "error", err)
+	}
+}

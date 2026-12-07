@@ -14,7 +14,7 @@ gears:
   - name: scheme
     type: sim_source
     config:
-      spec: iso8583-v87-ascii:v3.0.0
+      spec: iso8583-v87-ascii:v3.1.0
       seed: 20260904
       trigger: on_control
       rate:
@@ -79,7 +79,7 @@ gears:
   - name: codec_issuer
     type: codec_iso8583
     config:
-      spec_path: iso8583-v87-ascii:v3.0.0
+      spec_path: iso8583-v87-ascii:v3.1.0
       direction: encode
       validation: off
 
@@ -88,7 +88,7 @@ gears:
   - name: issuer
     type: sim_responder
     config:
-      spec: iso8583-v87-ascii:v3.0.0
+      spec: iso8583-v87-ascii:v3.1.0
       trigger: on_load
       delay: 50ms
       default:
@@ -126,7 +126,7 @@ gears:
   - name: codec_response
     type: codec_iso8583
     config:
-      spec_path: iso8583-v87-ascii:v3.0.0
+      spec_path: iso8583-v87-ascii:v3.1.0
       direction: encode
       validation: off
 

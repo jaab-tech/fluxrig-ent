@@ -20,6 +20,7 @@ import (
 	ossgears "github.com/jaab-tech/fluxrig/pkg/gears"
 	"github.com/jaab-tech/fluxrig/pkg/sdk"
 
+	"github.com/jaab-tech/fluxrig-ent/pkg/gears/sim_load"
 	"github.com/jaab-tech/fluxrig-ent/pkg/gears/sim_responder"
 	"github.com/jaab-tech/fluxrig-ent/pkg/gears/sim_source"
 )
@@ -30,6 +31,7 @@ func init() {
 
 // Register adds the enterprise gears to f.
 func Register(f *ossgears.Factory) {
+	f.Register("sim_load", func() sdk.NativeGear { return sim_load.New() })
 	f.Register("sim_source", func() sdk.NativeGear { return &sim_source.Gear{} })
 	f.Register("sim_responder", func() sdk.NativeGear { return &sim_responder.Gear{} })
 }

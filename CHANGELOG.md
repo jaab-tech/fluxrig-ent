@@ -2,6 +2,33 @@
 
 # Changelog
 
+## [v0.2.0] - 2026-12-07
+
+### Added
+
+- **`sim_load`** (experimental). It runs a load test across `sim_source`,
+  `sim_responder` and observer gears, stops it in phases, judges it by the
+  criteria of its test case (`pass`, `fail`, `inconclusive` or
+  `not_evaluated`), and seals the evidence in the engine's audit trail.
+- `sim_source` and `sim_responder` report each run.
+
+### Changed
+
+- Pinned to fluxrig v0.17.0 and its reference spec `v3.1.0`, so
+  `sim_responder` echoes DE 41.
+- `sim_source` applies the rate that `sim.start` carries.
+
+### Fixed
+
+- Built with `golang.org/x/net` v0.62.0 and `klauspost/compress` v1.20.2
+  (GO-2026-6866, GO-2026-6860, GO-2026-6865).
+
+### Security
+
+- A run report is kept only from the Rack its target is declared on, so each
+  target names its `rack`. This holds with a NATS user for each Rack: the
+  engine's embedded NATS has none.
+
 ## [v0.1.7] - 2026-11-23
 
 ### Changed

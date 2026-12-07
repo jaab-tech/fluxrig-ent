@@ -1,0 +1,28 @@
+# fluxrig-mixer configuration for the load run suite: the simulator Mixer
+# with the audit trail on, so a run's evidence is sealed and can be read back.
+[api]
+  port = 18080
+
+[logging]
+  level = "debug"
+  filename = "logs/mixer.log"
+
+[snake]
+  port = 4222
+
+[store]
+  dir = "./data"
+  cluster_key_file = "cluster.key"
+
+[enrollment]
+  auto_adopt = true
+
+# The suite writes both key files before it starts the Mixer
+# (fluxrig record keygen). Seals every second, so a run's closing event is
+# sealed well within the suite's wait.
+[record]
+  enabled = true
+  emit_control_plane = true
+  signing_key_file = "record.key"
+  trusted_signers_file = "record.key.pub"
+  seal_interval = "1s"
