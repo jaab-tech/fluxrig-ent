@@ -442,12 +442,10 @@ func SchemaJSON() string {
   "properties": {
     "run_id": {"type": "string", "description": "Run identifier for audit-trail evidence and reports"},
     "duration": {"type": "string", "description": "Ends the run when it passes, as sim.stop does. Empty: the run lasts until sim.stop"},
-    "warmup": {"type": "string", "default": "5s", "description": "Read and not applied yet"},
     "stats_timeout": {"type": "string", "default": "15s", "description": "How long each phase of a stopping run waits for its targets to report before the run closes as incomplete"},
     "drain": {"type": "string", "default": "1s", "description": "How long a run waits after its sources stop, for requests in transit and their replies, before the observers and responders stop"},
     "record_subject": {"type": "string", "default": "flux.record.test", "description": "Prefix of the evidence subject in the audit trail: <prefix>.<rack>.<run_id>. none publishes nothing"},
     "record_timeout": {"type": "string", "default": "5s", "description": "Bounds one publish of evidence to the trail"},
-    "report": {"type": "string", "description": "Read and not applied yet: the run's report is the closing event"},
     "active_test_case": {"type": "string", "description": "Default test case applied to targets without one"},
     "test_cases": {
       "type": "object",

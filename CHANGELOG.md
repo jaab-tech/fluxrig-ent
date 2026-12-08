@@ -2,6 +2,15 @@
 
 # Changelog
 
+## [v0.2.1] - 2026-12-08
+
+### Changed
+
+- **`sim_load` refuses the run-level `warmup` and `report`.** It read them and
+  applied neither. A scenario that sets them is refused at import, as any key a
+  gear does not declare. The run's report is its closing event, on the out port
+  and in the audit trail.
+
 ## [v0.2.0] - 2026-12-07
 
 ### Added

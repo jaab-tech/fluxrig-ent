@@ -232,9 +232,6 @@ type Config struct {
 	// run lasts until sim.stop.
 	Duration Duration `json:"duration" mapstructure:"duration"`
 
-	// Warmup is read and not applied yet.
-	Warmup Duration `json:"warmup" mapstructure:"warmup"`
-
 	// StatsTimeout bounds how long a stopped run waits for its targets to
 	// report their counters. A target that is silent past it makes the closing
 	// event incomplete, and the event names the gap.
@@ -254,10 +251,6 @@ type Config struct {
 	// come back, before those stop too.
 	Drain Duration `json:"drain" mapstructure:"drain"`
 
-	// Report is read and not applied yet: the run's report is the closing
-	// event on the out port and in the trail.
-	Report string `json:"report" mapstructure:"report"`
-
 	// TestCases are the named load profiles (templates of specs, macros,
 	// defaults and traffic mixes) this plan can apply.
 	TestCases map[string]TestCase `json:"test_cases" mapstructure:"test_cases"`
@@ -272,9 +265,6 @@ type Config struct {
 
 // ApplyDefaults fills unset fields.
 func (c *Config) ApplyDefaults() {
-	if c.Warmup == 0 {
-		c.Warmup = Duration(5 * time.Second)
-	}
 	if c.StatsTimeout == 0 {
 		c.StatsTimeout = Duration(15 * time.Second)
 	}
@@ -373,7 +363,6 @@ func ParseConfig(raw map[string]any) (*Config, error) {
 	}
 	for key, dst := range map[string]*Duration{
 		"duration":       &c.Duration,
-		"warmup":         &c.Warmup,
 		"stats_timeout":  &c.StatsTimeout,
 		"record_timeout": &c.RecordTimeout,
 		"drain":          &c.Drain,
@@ -390,9 +379,6 @@ func ParseConfig(raw map[string]any) (*Config, error) {
 	}
 	if v, ok := raw["record_subject"]; ok {
 		c.RecordSubject, _ = v.(string)
-	}
-	if v, ok := raw["report"]; ok {
-		c.Report, _ = v.(string)
 	}
 	if v, ok := raw["active_test_case"]; ok {
 		c.ActiveTestCase, _ = v.(string)

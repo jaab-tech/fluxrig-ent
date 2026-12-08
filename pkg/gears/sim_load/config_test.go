@@ -22,8 +22,6 @@ func TestParseConfig(t *testing.T) {
 	c, err := ParseConfig(map[string]any{
 		"run_id":           "run-1",
 		"duration":         "30s",
-		"warmup":           "5s",
-		"report":           "/tmp/fluxrig/report.json",
 		"active_test_case": "tc-1",
 		"targets": []any{
 			map[string]any{
@@ -60,8 +58,6 @@ func TestParseConfig(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "run-1", c.RunID)
 	require.Equal(t, 30*time.Second, time.Duration(c.Duration))
-	require.Equal(t, 5*time.Second, time.Duration(c.Warmup))
-	require.Equal(t, "/tmp/fluxrig/report.json", c.Report)
 	require.Equal(t, "tc-1", c.ActiveTestCase)
 	require.Len(t, c.Targets, 2)
 	require.Equal(t, "source", c.Targets[0].Kind)
@@ -124,7 +120,6 @@ func TestApplyDefaults(t *testing.T) {
 	c := &Config{RunID: "r"}
 	c.ApplyDefaults()
 	require.Equal(t, time.Duration(0), time.Duration(c.Duration), "zero duration is no limit")
-	require.Equal(t, 5*time.Second, time.Duration(c.Warmup))
 	require.NotNil(t, c.TestCases)
 	require.NotNil(t, c.Targets)
 }
