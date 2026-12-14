@@ -2,6 +2,19 @@
 
 # Changelog
 
+## [v0.2.2] - 2026-12-14
+
+### Changed
+
+- **Built with Go 1.27.5**, the version the engine now requires. The engine
+  also moves to Bento v1.23.0 and DuckDB 2.0.1.
+
+### Fixed
+
+- **Built with Go 1.26.12, `golang.org/x/net` v0.64.0 and `go-openapi/swag`
+  v0.27.1**, the same security updates as the engine. `govulncheck` finds
+  nothing.
+
 ## [v0.2.1] - 2026-12-08
 
 ### Changed
