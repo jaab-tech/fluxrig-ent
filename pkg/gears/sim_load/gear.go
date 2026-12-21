@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -97,7 +98,7 @@ func (g *Gear) Manifest() sdk.Manifest {
 }
 
 // Init loads configuration and subscribes to the control plane
-// (flux.ctrl.<gearName>) so an operator or console can start/stop/re-pace the
+// (flux.ctrl.<gearName>) so an operator or Studio can start/stop/re-pace the
 // load run.
 func (g *Gear) Init(ctx sdk.GearContext) error {
 	g.ctx = ctx
@@ -137,7 +138,7 @@ func (g *Gear) Init(ctx sdk.GearContext) error {
 
 	// Subscribe to the control plane: flux.ctrl.<gearName> receives
 	// sim.start / sim.stop / sim.rate / sim.reset from the operator or the
-	// simulation console.
+	// Studio.
 	if cp, ok := g.ctx.ControlPlane().(ctrl.ControlPlane); ok && cp != nil {
 		cmdChan, err := cp.Subscribe(g.ctx.GearName())
 		if err != nil {
@@ -184,6 +185,33 @@ func (g *Gear) handleControlPlane(cmds <-chan ctrl.Command) {
 	}
 }
 
+// newRunFor opens the run that a start asks for. The start may name the run
+// and the test case to run, instead of the run id and the active test case of the
+// configuration, and may say which scenario was active; Studio starts each
+// run so. A name that cannot be used is refused, and the run does not start,
+// rather than a run going under another name than the one asked.
+func (g *Gear) newRunFor(args map[string]string) (*run, error) {
+	id := g.cfg.RunID
+	if v := args[runstats.RunKey]; v != "" {
+		if strings.ContainsAny(v, ". *>\t\n") {
+			return nil, fmt.Errorf("run_id %q must be one subject token: no dots, wildcards or spaces", v)
+		}
+		id = v
+	}
+	testCase := g.cfg.ActiveTestCase
+	if v := args[runstats.TestCaseKey]; v != "" {
+		if _, ok := g.cfg.TestCases[v]; !ok {
+			return nil, fmt.Errorf("test_case %q is not defined", v)
+		}
+		testCase = v
+	}
+	r := newRun(id, g.cfg.Targets)
+	r.testCase = testCase
+	r.scenarioURN = args[runstats.ScenarioURNKey]
+	r.scenarioHash = args[runstats.ScenarioHashKey]
+	return r, nil
+}
+
 func (g *Gear) startLoad(args map[string]string) {
 	g.mu.Lock()
 	if g.started.Load() {
@@ -191,22 +219,28 @@ func (g *Gear) startLoad(args map[string]string) {
 		g.log.Warn("load already running", "cmd", ctrl.CmdSimStart)
 		return
 	}
+	r, err := g.newRunFor(args)
+	if err != nil {
+		g.mu.Unlock()
+		g.log.Warn("refusing sim.start", "error", err)
+		return
+	}
 	g.started.Store(true)
 	g.startTime = time.Now()
 	g.commandsSent = map[string]int{}
-	g.current = newRun(g.cfg.RunID, g.cfg.Targets)
+	g.current = r
 	if d := time.Duration(g.cfg.Duration); d > 0 {
 		g.runTimer = time.AfterFunc(d, g.stopLoad)
 	}
 	g.mu.Unlock()
 
-	g.log.Info("load started", "cmd", ctrl.CmdSimStart, "run_id", g.cfg.RunID, "targets", len(g.cfg.Targets))
+	g.log.Info("load started", "cmd", ctrl.CmdSimStart, "run_id", r.id, "test_case", r.testCase, "targets", len(g.cfg.Targets))
 
 	for _, t := range g.cfg.Targets {
-		g.publishToTarget(t, ctrl.CmdSimStart, g.startArgsFor(t))
+		g.publishToTarget(t, ctrl.CmdSimStart, g.startArgsFor(t, r))
 	}
 
-	g.emitStartedEvent()
+	g.emitStartedEvent(r)
 }
 
 // startArgsFor builds the control-command arguments for one target. sim_source
@@ -214,9 +248,14 @@ func (g *Gear) startLoad(args map[string]string) {
 // configuration; sim_load only overrides the seed and rate when provided, and
 // records which test case template the target is running for the report and
 // audit evidence.
-func (g *Gear) startArgsFor(t Target) map[string]string {
-	args := map[string]string{runstats.RunKey: g.cfg.RunID}
-	tc := g.cfg.testCaseFor(t)
+func (g *Gear) startArgsFor(t Target, r *run) map[string]string {
+	args := map[string]string{runstats.RunKey: r.id}
+	// A target that wants the progress of the run is asked for it; a run that
+	// does not ask never gets an interim report.
+	if every := g.cfg.progressEvery(); every > 0 {
+		args[runstats.ProgressKey] = every.String()
+	}
+	tc := g.cfg.testCaseIn(t, g.caseOf(r))
 	if tc.Seed != 0 {
 		args["seed"] = fmt.Sprintf("%d", tc.Seed)
 	}
@@ -251,7 +290,7 @@ func (g *Gear) stopLoad() {
 	r := g.current
 	g.mu.Unlock()
 
-	g.log.Info("load stopped", "cmd", ctrl.CmdSimStop, "run_id", g.cfg.RunID)
+	g.log.Info("load stopped", "cmd", ctrl.CmdSimStop, "run_id", r.id)
 
 	// The sources stop now. finishRun stops the observers and the responders
 	// once the sources have reported and the run has drained.
@@ -366,13 +405,16 @@ func (g *Gear) Stop() error {
 	return nil
 }
 
-func (g *Gear) emitStartedEvent() {
+func (g *Gear) emitStartedEvent(r *run) {
 	evt := AuditEvent{
-		Type:      "test.started",
-		RunID:     g.cfg.RunID,
-		Timestamp: time.Now().UnixNano(),
-		Targets:   len(g.cfg.Targets),
-		Duration:  time.Duration(g.cfg.Duration).String(),
+		Type:         "test.started",
+		RunID:        r.id,
+		Timestamp:    time.Now().UnixNano(),
+		TestCase:     g.caseOf(r),
+		ScenarioURN:  r.scenarioURN,
+		ScenarioHash: r.scenarioHash,
+		Targets:      len(g.cfg.Targets),
+		Duration:     time.Duration(g.cfg.Duration).String(),
 	}
 	g.emitAuditEvent(evt, evt.Type, evt.RunID)
 }
@@ -446,6 +488,7 @@ func SchemaJSON() string {
     "drain": {"type": "string", "default": "1s", "description": "How long a run waits after its sources stop, for requests in transit and their replies, before the observers and responders stop"},
     "record_subject": {"type": "string", "default": "flux.record.test", "description": "Prefix of the evidence subject in the audit trail: <prefix>.<rack>.<run_id>. none publishes nothing"},
     "record_timeout": {"type": "string", "default": "5s", "description": "Bounds one publish of evidence to the trail"},
+    "progress_interval": {"type": "string", "default": "1s", "description": "How often the targets report a run that is still going, so that it can be followed. A duration of at least 100ms, or none to turn it off"},
     "active_test_case": {"type": "string", "description": "Default test case applied to targets without one"},
     "test_cases": {
       "type": "object",
@@ -453,7 +496,7 @@ func SchemaJSON() string {
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "spec": {"type": "string", "description": "Spec store reference, e.g. iso8583-v87-ascii:v3.1.0"},
+          "spec": {"type": "string", "description": "Spec store reference, e.g. iso8583-v87-ascii:v3.1.1"},
           "seed": {"type": "integer", "description": "Deterministic generation seed"},
           "duration": {"type": "string"},
           "warmup": {"type": "string"},

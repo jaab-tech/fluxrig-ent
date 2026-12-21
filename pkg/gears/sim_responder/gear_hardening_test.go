@@ -120,6 +120,9 @@ func TestResponder_Validate(t *testing.T) {
 	}{
 		"a delay that is not a duration":   {func(c *Config) { c.Delay = "fast" }, "delay"},
 		"a negative delay":                 {func(c *Config) { c.Delay = "-5ms" }, "negative"},
+		"a jitter that is not a duration":  {func(c *Config) { c.DelayJitter = "some" }, "delay_jitter"},
+		"a negative jitter":                {func(c *Config) { c.DelayJitter = "-1ms" }, "delay_jitter"},
+		"a negative concurrency":           {func(c *Config) { c.Concurrency = -1 }, "concurrency"},
 		"a rule delay that is not one":     {func(c *Config) { c.Rules[0].Delay = "soon" }, "rule 1"},
 		"a rule without a name":            {func(c *Config) { c.Rules[0].Name = "" }, "required"},
 		"a rule without a when":            {func(c *Config) { c.Rules[0].When = "" }, "required"},

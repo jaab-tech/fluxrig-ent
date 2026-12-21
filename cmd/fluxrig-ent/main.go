@@ -10,7 +10,8 @@
 // Change License: Apache-2.0.
 
 // fluxrig-ent is the fluxrig Rack with the enterprise gears built in. It is the
-// open-source Rack's own entry point plus one blank import.
+// open-source Rack's own entry point, plus the enterprise gears and the Robot
+// runner node kind.
 //
 // This binary does not check for a licence file: a Rack cannot initialize
 // without first enrolling through a Mixer (see pkg/pki's Passport flow), and
@@ -26,10 +27,16 @@ import (
 
 	// Registers sim_source and sim_responder with the engine.
 	_ "github.com/jaab-tech/fluxrig-ent/pkg/gears"
+	// Registers the robot-runner node kind (rack.kind = "robot-runner").
+	"github.com/jaab-tech/fluxrig-ent/pkg/robot"
 )
 
 func main() {
-	if err := commands.Execute(); err != nil {
+	err := commands.Execute()
+	// A runner's suites run in process groups of their own: stop them, and
+	// wait for their teardown, before the process ends.
+	robot.Shutdown()
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

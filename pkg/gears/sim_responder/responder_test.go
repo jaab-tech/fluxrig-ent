@@ -551,17 +551,21 @@ func TestGear_PausedDropsRequests(t *testing.T) {
 		Data:     map[string]any{"iso8583.field.11": "000001"},
 	}
 
-	emitted := 0
-	g.emit = func(*fluxmsg.FluxMsg) { emitted++ }
+	out := make(chan *fluxmsg.FluxMsg, 2)
+	require.NoError(t, g.Start(context.Background(), func(m *fluxmsg.FluxMsg) { out <- m }))
+	t.Cleanup(func() { _ = g.Stop() })
 
 	require.NoError(t, g.ProcessPort(context.Background(), "in", req))
-	assert.Equal(t, 0, emitted, "paused gear must drop, not queue or emit")
+	require.NoError(t, g.Drain(context.Background()))
+	assert.Empty(t, out, "paused gear must drop, not queue or emit")
 
+	require.NoError(t, g.Start(context.Background(), func(m *fluxmsg.FluxMsg) { out <- m }))
 	g.mu.Lock()
 	g.paused = false
 	g.mu.Unlock()
 	require.NoError(t, g.ProcessPort(context.Background(), "in", req))
-	assert.Equal(t, 1, emitted, "resumed gear must process")
+	require.NoError(t, g.Drain(context.Background()))
+	assert.Len(t, out, 1, "resumed gear must process")
 }
 
 func TestGear_SimResetClearsSequenceCounters(t *testing.T) {

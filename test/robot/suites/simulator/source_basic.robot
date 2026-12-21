@@ -17,14 +17,16 @@ Suite Setup       Initialize Simulator Suite    ${CURDIR}
 Suite Teardown    Teardown Simulator Suite
 
 *** Variables ***
-${MIXER_PORT}     18080
-${RACK_PORT}      18583
+# Every port below is moved by FLUXRIG_TEST_PORT_OFFSET (the engine's lib/ports.py).
+${PORT_OFFSET}    %{FLUXRIG_TEST_PORT_OFFSET=0}
+${MIXER_PORT}     ${{ str(18080 + int($PORT_OFFSET)) }}
+${RACK_PORT}      ${{ str(18583 + int($PORT_OFFSET)) }}
 ${WORK_DIR}       ${EMPTY}
 ${MIXER_CONFIG}   ${CURDIR}/configs/mixer/fluxrig-mixer.toml
 ${RACK_CONFIG}    ${CURDIR}/configs/rack/iso_rack.toml
 ${SCENARIO_FILE}  ${CURDIR}/scenario_sim_source.yaml
 ${SILENCE}        4
-${SPEC_REF}       iso8583-v87-ascii:v3.1.0
+${SPEC_REF}       iso8583-v87-ascii:v3.1.1
 ${SEED}           20260904
 
 *** Test Cases ***

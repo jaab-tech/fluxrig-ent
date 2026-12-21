@@ -38,7 +38,7 @@ const configSchema = `{
   "properties": {
     "spec": {
       "type": "string",
-      "description": "Spec reference (store URN or file path). Example: iso8583-v87-ascii:v3.1.0"
+      "description": "Spec reference (store URN or file path). Example: iso8583-v87-ascii:v3.1.1"
     },
     "trigger": {
       "type": "string",
@@ -51,6 +51,17 @@ const configSchema = `{
       "default": "50ms",
       "description": "Base latency to simulate scheme processing time."
     },
+    "delay_jitter": {
+      "type": "string",
+      "default": "",
+      "description": "Varies the delay of each response by a uniform random offset between minus and plus this duration. A delay below zero waits no time. Empty keeps the delay fixed."
+    },
+    "concurrency": {
+      "type": "integer",
+      "default": 64,
+      "minimum": 0,
+      "description": "How many responses wait for their delay at the same time. When all are waiting, the next request waits for a free one. 0 takes the default; 1 answers one request at a time, in order."
+    },
     "timezone": {
       "type": "string",
       "default": "local",
@@ -59,7 +70,7 @@ const configSchema = `{
     "seed": {
       "type": "integer",
       "default": 0,
-      "description": "Makes $AUTH/$RAND/$ENUM/$NOW reproducible across runs and across a sim.reset. Default 0 keeps replies non-reproducible, seeded from the wall clock."
+      "description": "Makes $AUTH/$RAND/$ENUM/$NOW and the delay jitter reproducible across runs and across a sim.reset, for the same requests in the same order. Default 0 keeps replies non-reproducible, seeded from the wall clock."
     },
     "deterministic_clock": {
       "type": "boolean",

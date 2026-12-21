@@ -1,0 +1,36 @@
+# The catalog of a Robot runner: the suites it offers, and where it runs them.
+# The runner reads it from $FLUXRIG_ROBOT_CATALOG, or robot-catalog.yaml in the
+# node's base.state_dir, at its first session. Restart the node to change it.
+settings:
+  work_dir: /srv/fluxrig-robot/runs      # one directory per run
+  port_offsets: [2000, 3000]             # one per run at once; default [2000, 3000]
+  run_timeout: 2h                        # a suite without its own timeout
+  stop_timeout: 60s                      # SIGTERM, then SIGKILL after this
+  git_timeout: 5m
+  toxiproxy: toxiproxy-server            # the chaos suites start it; not found, no chaos suite
+  events_poll_interval: 250ms
+  reports_bucket: fluxrig_robot_reports  # the Mixer creates it; FLUXRIG_ROBOT_REPORTS_BUCKET on the Mixer
+  file_timeout: 2m                       # filing the reports of one run
+  ended_keep: 24h                        # how long the end of a run waits for a Mixer that missed it
+
+repos:
+  engine:
+    url: git@github.com:jaab-tech/fluxrig.git
+    trunk: main
+    dir: /srv/fluxrig-robot/fluxrig      # the runner's clone
+  ent:
+    url: git@github.com:jaab-tech/fluxrig-ent.git
+    trunk: main
+    dir: /srv/fluxrig-robot/fluxrig-ent
+
+suites:
+  - {name: topology, repo: engine, target: test-robot-topology, class: functional}
+  - {name: telemetry, repo: engine, target: test-robot-telemetry, class: functional}
+  - {name: roaming-stress, repo: engine, target: test-robot-roaming-stress, class: load, timeout: 1h}
+  - {name: conductor, repo: engine, target: test-robot-conductor, class: chaos}   # stress and chaos
+  - name: simulator
+    repo: ent
+    target: test-robot
+    class: functional
+    env:
+      FLUXRIG_DIR: /srv/fluxrig-robot/fluxrig   # the engine checkout the ent suites build against

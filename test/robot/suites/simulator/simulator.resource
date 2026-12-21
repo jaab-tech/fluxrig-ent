@@ -11,14 +11,17 @@ Library           OperatingSystem
 
 *** Variables ***
 ${ISO_HOST}      localhost
-${ISO_PORT}      8583
-${SIM_PORT}      18583
-${RESPONDER_PORT}=    10002
+# Every port below is moved by FLUXRIG_TEST_PORT_OFFSET (the engine's lib/ports.py).
+${PORT_OFFSET}    %{FLUXRIG_TEST_PORT_OFFSET=0}
+${ISO_PORT}      ${{ str(8583 + int($PORT_OFFSET)) }}
+${SIM_PORT}      ${{ str(18583 + int($PORT_OFFSET)) }}
+${RESPONDER_PORT}    ${{ str(10002 + int($PORT_OFFSET)) }}
+${CAPTURE_PORT}    ${{ str(18584 + int($PORT_OFFSET)) }}
 ${REPORT_DIR}    ${CURDIR}/../results
 
 *** Keywords ***
 Seed Mixer Store With Reference Spec
-    [Documentation]    Store the engine's v87 spec in the Mixer CAS as iso8583-v87-ascii:v3.1.0.
+    [Documentation]    Store the engine's v87 spec in the Mixer CAS as iso8583-v87-ascii:v3.1.1.
     ...    The blob is named by the SHA-256 of the file, computed here, so an
     ...    edit to the engine's spec does not leave the suite naming a stale blob.
     [Arguments]    ${mixer_dir}
@@ -27,7 +30,7 @@ Seed Mixer Store With Reference Spec
     ${dir}=    Set Variable    ${mixer_dir}/data/store/blobs/${sha}[:2]
     Create Directory    ${dir}
     Copy File    ${spec}    ${dir}/${sha}
-    Create File    ${mixer_dir}/data/store/index.json    {"Specs": {"iso8583-v87-ascii": {"v3.1.0": "${sha}"}}, "Scenarios": {}}
+    Create File    ${mixer_dir}/data/store/index.json    {"Specs": {"iso8583-v87-ascii": {"v3.1.1": "${sha}"}}, "Scenarios": {}}
 
 # Simulator-specific message handling
 
@@ -153,7 +156,7 @@ Reset Simulator
 Post JSON
     [Arguments]    ${endpoint}    ${body}
     ${json}=    Evaluate    json.dumps($body)    modules=json
-    ${resp}=    Run Process    curl    -s    -f    -X    POST    http://127.0.0.1:18080${endpoint}    -H    Content-Type: application/json    -d    ${json}
+    ${resp}=    Run Process    curl    -s    -f    -X    POST    http://127.0.0.1:${MIXER_PORT}${endpoint}    -H    Content-Type: application/json    -d    ${json}
     RETURN    ${resp.stdout}
 
 # Readiness probe: after a mid-suite scenario import the sink gear
@@ -161,7 +164,7 @@ Post JSON
 # on a dying socket ("connection closed", zero bytes). Poll the port
 # instead of sleeping a fixed guess.
 Wait For Sink Ready
-    [Arguments]    ${port}=18583    ${timeout}=30s
+    [Arguments]    ${port}=${SIM_PORT}    ${timeout}=30s
     Wait Until Keyword Succeeds    ${timeout}    1s    Probe Sink Port    ${port}
 
 Probe Sink Port
@@ -311,7 +314,7 @@ Initialize Integration Suite
     # The tests connect to the sink as soon as they start. A fixed sleep
     # was enough on an idle machine and refused the connection on a busy
     # one, so wait until the Rack has opened the port.
-    Wait For Port    port=18584    timeout=60
+    Wait For Port    port=${CAPTURE_PORT}    timeout=60
 
 Teardown Integration Suite
     Teardown Simulator Suite

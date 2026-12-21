@@ -1,0 +1,1 @@
+import{ht as e,mt as t,zt as n}from"./index-DBs6fcuK.js";var r=n();function i({verdict:n,open:i}){return i||!n?(0,r.jsx)(`span`,{className:`badge badge-ghost badge-sm`,children:i?`Open`:`No verdict`}):(0,r.jsx)(`span`,{className:`badge badge-sm ${t[n]??`badge-ghost`}`,children:e[n]??n})}export{i as t};

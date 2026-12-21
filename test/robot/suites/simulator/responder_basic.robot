@@ -15,8 +15,10 @@ Suite Setup       Initialize Sim Responder Suite    ${CURDIR}
 Suite Teardown    Teardown Sim Responder Suite
 
 *** Variables ***
-${MIXER_PORT}     18080
-${RESPONDER_PORT}=    10002
+# Every port below is moved by FLUXRIG_TEST_PORT_OFFSET (the engine's lib/ports.py).
+${PORT_OFFSET}    %{FLUXRIG_TEST_PORT_OFFSET=0}
+${MIXER_PORT}     ${{ str(18080 + int($PORT_OFFSET)) }}
+${RESPONDER_PORT}    ${{ str(10002 + int($PORT_OFFSET)) }}
 ${WORK_DIR}       ${EMPTY}
 ${MIXER_CONFIG}   ${CURDIR}/configs/mixer/fluxrig-mixer.toml
 ${RACK_CONFIG}    ${CURDIR}/configs/rack/iso_rack.toml
@@ -175,7 +177,7 @@ Initialize Sim Responder Suite
     Copy File    ${suite_path}/specs/rules.yaml    ${WORK_DIR}/rack/specs/rules.yaml
     # Seed the mixer CAS with the v87 spec blob, same as the source
     # suite: without it the responder gear cannot resolve its
-    # iso8583-v87-ascii:v3.1.0 store reference and Init fails.
+    # iso8583-v87-ascii:v3.1.1 store reference and Init fails.
     Seed Mixer Store With Reference Spec    ${WORK_DIR}/mixer
 
     Generate Cluster Key    work_dir=${WORK_DIR}/mixer
@@ -186,7 +188,7 @@ Initialize Sim Responder Suite
     Wait For Rack Active By Name    mixer_port=${MIXER_PORT}    rack_name=sim-node-01    timeout=60
     Import Scenario    mixer_port=${MIXER_PORT}    file_path=${SCENARIO_FILE}
 
-    Wait For Port    port=10002    timeout=60
+    Wait For Port    port=${RESPONDER_PORT}    timeout=60
 
 Teardown Sim Responder Suite
     Stop All Processes
@@ -195,5 +197,5 @@ Teardown Sim Responder Suite
 Post JSON
     [Arguments]    ${endpoint}    ${body}
     ${json}=    Convert To JSON    ${body}
-    ${resp}=    Run Process    curl    -s    -f    -X    POST    http://127.0.0.1:18080${endpoint}    -H    Content-Type: application/json    -d    ${json}    return_stdout=true
+    ${resp}=    Run Process    curl    -s    -f    -X    POST    http://127.0.0.1:${MIXER_PORT}${endpoint}    -H    Content-Type: application/json    -d    ${json}    return_stdout=true
     RETURN    ${resp}

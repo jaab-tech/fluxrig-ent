@@ -18,3 +18,8 @@ coverage.*
 
 # The e2e tests link their work directory next to the test
 /test/e2e/*/work
+
+# Studio's dependencies, installed by make studio-deps
+/studio/node_modules/
+/studio/e2e/results/
+/.preview/

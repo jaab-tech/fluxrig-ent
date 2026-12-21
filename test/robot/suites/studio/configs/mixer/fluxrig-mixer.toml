@@ -1,0 +1,27 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+#
+# The Mixer of the Studio API suite. It has an API token, so the suite checks
+# the token, the session and the header of Studio as a deployment has them.
+# The token is for this local suite only.
+
+[logging]
+level = "info"
+filename = "logs/mixer.log"
+
+[api]
+port = 8090
+auth_token = "studio-suite-token"
+
+[store]
+dir = "data"
+database_file = "fluxrig.duckdb"
+cluster_key_file = "cluster.key"
+
+[snake]
+port = 4222
+url = "nats://localhost:4222"
+cluster_name = "flux"
+
+[enrollment]
+auto_adopt = true

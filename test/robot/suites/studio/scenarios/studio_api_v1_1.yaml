@@ -1,0 +1,41 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+#
+# One Rack, a sender and a receiver on an internal wire, for the Studio API
+# suite. The traffic view taps the input of the receiver. Version 1.1.0 sends a
+# message every 200ms.
+
+meta:
+  name: "studio_api"
+  version: "1.1.0"
+
+racks:
+  - name: "rack-a"
+
+gears:
+  - name: "sender"
+    type: "bento"
+    deploy: "rack-a"
+    config:
+      ports:
+        outputs: ["out"]
+      bento:
+        input:
+          generate:
+            interval: "200ms"
+            mapping: |
+              root.n = count("studio_api_sender")
+
+  - name: "receiver"
+    type: "bento"
+    deploy: "rack-a"
+    config:
+      ports:
+        inputs: ["in"]
+      bento:
+        output:
+          drop: {}
+
+wires:
+  - from: "sender.out"
+    to: "receiver.in"

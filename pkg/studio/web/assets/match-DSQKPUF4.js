@@ -1,0 +1,1 @@
+function e(e){let t=``;for(let n of e)n.imported_at&&n.imported_at>t&&(t=n.imported_at);return t}function t(e,t){let n=e.toLowerCase().split(/\s+/).filter(Boolean);if(n.length===0)return!0;let r=t.filter(e=>!!e).join(` `).toLowerCase();return n.every(e=>r.includes(e))}export{t as n,e as t};
