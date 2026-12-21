@@ -30,6 +30,37 @@ ships; the date is in the licence file, not a promise.
 | `sim_source` | Deterministic ISO8583 traffic generator (macros, rate shaping, triggers) | Stable, shipped in v0.1.0 |
 | `sim_responder` | Authorizer simulator (echo, conditional rules, delay override) | Stable, shipped in v0.1.0 |
 
+The `fluxrig-ent` binary is also the Robot runner, a preview: a node with
+`rack.kind = "robot-runner"` that runs the Robot suites of its catalog at a
+trunk commit, when the Mixer asks. Its design is still open, and its
+configuration and API can change from one release to the next. See
+[pkg/robot](pkg/robot/README.md).
+
+## fluxrig Studio
+
+`fluxrig-mixer-ent` serves fluxrig Studio, a web interface, at `/studio/` on
+the port of the Mixer's API. It shows the topology with its live state, the scenarios with
+their versions, an editor that checks a scenario before it is activated, the
+traffic that crosses a gear with each field named from its spec, the load
+runs, the logs and the audit trail. You sign in with the Mixer's API token
+(`api.auth_token`). Studio is part of this repository and of its licence.
+
+A session signed in with the token also acts on the deployment. It pauses,
+resumes and restarts a gear, and injects a message into a port. It sets the
+log level of a Rack or shuts the Rack down. It opens and closes taps, and
+retires or restores a version of a scenario or a spec. Each action is a call
+to the Mixer API, which records it in the audit trail.
+
+A binary that embeds Studio can also start read sessions, from an extension
+of its own. A reader sees the topology, the scenarios, the traffic and the
+logs, and changes nothing.
+
+The source is in [studio/](studio/README.md), a React application that the
+Mixer embeds from `pkg/studio/web`. The build is committed, so Go alone
+builds the Mixer. See the
+[Studio page](https://fluxrig.org/docs/enterprise/studio) for what each
+screen does and how to run it behind a proxy.
+
 Gear documentation is published at
 [fluxrig.org](https://fluxrig.org/docs/reference/gears/overview), in the gear
 reference catalog; the licence itself is covered in the
@@ -63,12 +94,13 @@ in `go.mod`. If the engine lives elsewhere, point that directive there and set
 | `make test` | Runs the unit tests with the race detector |
 | `make check-catalog` | Fails unless `fluxrig-ent` lists these gears and the open-source Rack lists none of them |
 | `make test-e2e` | Runs the e2e tests, which are shell scripts in `test/e2e/`: a real Mixer and Rack with these gears, checked end to end |
-| `make test-robot` | Runs the Robot suites in `test/robot/`, which check what the gears do in detail: values, rules, rate shapes |
+| `make test-robot` | Runs the Robot suites in `test/robot/`, which check what the gears do in detail: values, rules, rate shapes. Then runs the Studio API suite |
+| `make test-robot-studio` | Runs the Studio API suite alone: the sign-in, the session, the header of a write, the tap of the traffic view, a retire, the sign-out |
 
 The two kinds of test differ in depth, as they do in the engine repository. An e2e test
 proves that a path works. A Robot suite proves what the gear does along it. Both cover
-`sim_source` and `sim_responder`, and nothing else: the engine's own regression belongs
-to the engine repository. Both run on the engine's test tooling, so the engine checkout
+`sim_source` and `sim_responder`, and the Robot suites also cover Studio's API. The
+engine's own regression belongs to the engine repository. Both run on the engine's test tooling, so the engine checkout
 needs its tools installed.
 
 ## Use in your own binary

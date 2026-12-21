@@ -62,9 +62,22 @@ type Gear struct {
 	// reports is where run reports go, and rack the Rack this gear runs on:
 	// the report subject names it, and the bus's permissions vouch for it.
 	reports runstats.Publisher
-	rack    string
+	// runSeq counts the runs, so an interim report knows the run it belongs to
+	// is still the one going. stopProgress ends the interim reports of that run.
+	runSeq       uint64
+	stopProgress func()
+	rack         string
 	// counts is the run tally, guarded by mu, reported on sim.stop.
 	counts runstats.Report
+
+	// slots holds one token for each response waiting for its delay, and
+	// bounds them to the configured concurrency. waiting counts those
+	// responses, so Drain and Stop can wait for them. quit, closed by Stop,
+	// ends their waits. draining is set by Drain: no new request is answered.
+	slots    chan struct{}
+	waiting  sync.WaitGroup
+	quit     chan struct{}
+	draining bool
 }
 
 // Init loads configuration and prepares the gear.
@@ -98,6 +111,12 @@ func (g *Gear) Init(ctx sdk.GearContext) error {
 	}
 	if delay, ok := config["delay"].(string); ok {
 		g.cfg.Delay = delay
+	}
+	if jitter, ok := config["delay_jitter"].(string); ok {
+		g.cfg.DelayJitter = jitter
+	}
+	if n, ok := intOf(config["concurrency"]); ok {
+		g.cfg.Concurrency = n
 	}
 	if tz, ok := config["timezone"].(string); ok {
 		g.cfg.Timezone = tz
@@ -194,6 +213,8 @@ func (g *Gear) Init(ctx sdk.GearContext) error {
 		"spec_version", g.meta.SpecVersion,
 		"trigger", g.cfg.Trigger,
 		"delay", g.cfg.Delay,
+		"delay_jitter", g.cfg.DelayJitter,
+		"concurrency", g.concurrency(),
 		"rules", len(g.cfg.Rules),
 		"default", fmt.Sprintf("%v", g.cfg.Default),
 	)
@@ -206,6 +227,9 @@ func (g *Gear) Start(ctx context.Context, emit func(*fluxmsg.FluxMsg)) error {
 	g.mu.Lock()
 	g.emit = emit
 	g.stopCh = make(chan struct{})
+	g.quit = make(chan struct{})
+	g.slots = make(chan struct{}, g.concurrency())
+	g.draining = false
 	g.running = true
 	g.mu.Unlock()
 
@@ -249,40 +273,121 @@ func (g *Gear) ProcessPort(ctx context.Context, port string, msg *fluxmsg.FluxMs
 	}
 
 	g.mu.Lock()
-	paused := g.paused
-	emit := g.emit
+	paused := g.paused || g.draining
+	emit, slots, quit := g.emit, g.slots, g.quit
 	g.counts.Received++
 	if paused {
 		g.counts.Dropped++
 	}
 	g.mu.Unlock()
 	if paused {
-		// Paused via sim.stop or trigger=on_control before sim.start.
-		// Drop rather than block: stalling here would stall the pipeline.
+		// Paused via sim.stop or trigger=on_control before sim.start, or
+		// draining. Drop rather than block: stalling here would stall the
+		// pipeline.
 		g.logger.Debug("Dropping request while paused", "flux.id", msg.FluxID.String())
 		return nil
 	}
 
-	// Process the request and generate response
-	resp, err := g.responder.ProcessRequest(ctx, msg)
+	resp, delay, err := g.responder.Prepare(msg)
 	if err != nil {
 		g.logger.Error("Failed to process request", "error", err)
 		g.countError()
 		return err
 	}
-
-	if resp != nil {
-		if emit == nil {
-			// The gear is not started: there is nowhere to send the response.
-			g.logger.Warn("Dropping a response: the gear is not started", "flux.id", msg.FluxID.String())
-			return nil
-		}
-		g.countAnswered(responseCode(resp), serviceTime(msg))
-		// Emit response on "out" port
-		emit(resp)
+	if resp == nil {
+		return nil
+	}
+	if emit == nil || slots == nil {
+		// The gear is not started: there is nowhere to send the response.
+		g.logger.Warn("Dropping a response: the gear is not started", "flux.id", msg.FluxID.String())
+		return nil
+	}
+	if delay <= 0 {
+		g.answer(emit, resp, msg)
+		return nil
 	}
 
+	// Each response waits for its delay on its own, so a request does not
+	// wait for the delay of the one before it. When every slot is taken, the
+	// request waits here for a free one.
+	select {
+	case slots <- struct{}{}:
+	case <-quit:
+		return nil
+	case <-ctx.Done():
+		g.countDropped()
+		return fmt.Errorf("sim_responder: wait for a free slot: %w", ctx.Err())
+	}
+	g.mu.Lock()
+	if g.draining || closed(quit) {
+		g.mu.Unlock()
+		<-slots
+		return nil
+	}
+	g.waiting.Add(1)
+	g.mu.Unlock()
+	go g.answerAfter(delay, emit, resp, msg, slots, quit)
 	return nil
+}
+
+// answerAfter sends a response once its delay has passed, unless the gear
+// stops first.
+func (g *Gear) answerAfter(delay time.Duration, emit func(*fluxmsg.FluxMsg), resp, req *fluxmsg.FluxMsg, slots, quit chan struct{}) {
+	defer g.waiting.Done()
+	defer func() { <-slots }()
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+	case <-quit:
+		return
+	}
+	if closed(quit) {
+		return
+	}
+	g.answer(emit, resp, req)
+}
+
+// answer counts a response and sends it on the out port.
+func (g *Gear) answer(emit func(*fluxmsg.FluxMsg), resp, req *fluxmsg.FluxMsg) {
+	g.countAnswered(responseCode(resp), serviceTime(req))
+	emit(resp)
+}
+
+// concurrency is how many responses can wait at the same time.
+func (g *Gear) concurrency() int {
+	if g.cfg.Concurrency > 0 {
+		return g.cfg.Concurrency
+	}
+	return DefaultConcurrency
+}
+
+// closed reports whether ch is closed. A nil channel is open.
+func closed(ch chan struct{}) bool {
+	if ch == nil {
+		return false
+	}
+	select {
+	case <-ch:
+		return true
+	default:
+		return false
+	}
+}
+
+// intOf reads an integer from any YAML or JSON number shape.
+func intOf(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case uint64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	}
+	return 0, false
 }
 
 // Process handles an incoming message (Filter Mode).
@@ -291,16 +396,28 @@ func (g *Gear) Process(ctx context.Context, msg *fluxmsg.FluxMsg) (*fluxmsg.Flux
 	return msg, nil
 }
 
-// Drain signals the gear to stop accepting new input but complete pending work.
+// Drain stops answering new requests and waits for the responses still
+// waiting for their delay, or for ctx to end.
 func (g *Gear) Drain(ctx context.Context) error {
 	g.mu.Lock()
-	defer g.mu.Unlock()
-
 	if g.ctrlCancel != nil {
 		g.ctrlCancel()
 	}
 	g.closeStopLocked()
 	g.running = false
+	g.draining = true
+	g.mu.Unlock()
+
+	done := make(chan struct{})
+	go func() {
+		g.waiting.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+		return fmt.Errorf("sim_responder: drain: responses still waiting: %w", ctx.Err())
+	}
 	g.logger.Info("Drained sim_responder")
 	return nil
 }
@@ -319,16 +436,21 @@ func (g *Gear) closeStopLocked() {
 	}
 }
 
-// Stop acts as the cleanup hook.
+// Stop ends the waits of the responses not yet sent, which are dropped. No
+// response is sent after Stop returns.
 func (g *Gear) Stop() error {
 	g.mu.Lock()
-	defer g.mu.Unlock()
-
 	if g.ctrlCancel != nil {
 		g.ctrlCancel()
 	}
 	g.closeStopLocked()
+	if g.quit != nil && !closed(g.quit) {
+		close(g.quit)
+	}
 	g.running = false
+	g.mu.Unlock()
+
+	g.waiting.Wait()
 	g.logger.Info("Stopped sim_responder")
 	return nil
 }
@@ -360,7 +482,7 @@ func (g *Gear) loadSpec(ctx sdk.GearContext) error {
 }
 
 // readSpecContent loads the spec from the store. The spec is a store reference such as
-// iso8583-v87-ascii:v3.1.0: reading one from a file path is not supported, and the error
+// iso8583-v87-ascii:v3.1.1: reading one from a file path is not supported, and the error
 // says why the store did not give it, not only that a file cannot be read.
 func (g *Gear) readSpecContent(ctx sdk.GearContext) ([]byte, error) {
 	if g.mgr == nil {
@@ -430,20 +552,37 @@ func (g *Gear) getControlPlane() (ctrl.ControlPlane, bool) {
 }
 
 func (g *Gear) handleControlCommand(cmd ctrl.Command) {
+	// What has to wait for the lock to be free runs after it: stopping the
+	// interim reports waits for the one that may be reading the counts.
+	var after []func()
+	defer func() {
+		for _, f := range after {
+			f()
+		}
+	}()
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	switch cmd.Cmd {
 	case ctrl.CmdSimStart:
 		g.logger.Info("Received sim.start command, resuming")
+		if stop := g.takeProgressLocked(); stop != nil {
+			after = append(after, stop)
+		}
 		// Every sim.start opens a run, also on a responder already answering
 		// (trigger on_load): the run controller names the run it reports to.
 		g.counts = newCounts(g.name, cmd.Args[runstats.RunKey])
 		g.paused = false
 		g.running = true
+		g.runSeq++
+		g.startProgressLocked(cmd)
 	case ctrl.CmdSimStop:
 		g.logger.Info("Received sim.stop command, pausing")
 		g.paused = true
 		g.running = false
+		g.runSeq++
+		if stop := g.takeProgressLocked(); stop != nil {
+			after = append(after, stop)
+		}
 		// The run ends here: the snapshot is taken under the lock, so a request
 		// that is handled after this point is not part of the run.
 		snap := g.snapshotLocked()
@@ -530,6 +669,12 @@ func responseCode(resp *fluxmsg.FluxMsg) string {
 	return code
 }
 
+func (g *Gear) countDropped() {
+	g.mu.Lock()
+	g.counts.Dropped++
+	g.mu.Unlock()
+}
+
 func (g *Gear) countError() {
 	g.mu.Lock()
 	g.counts.Errors++
@@ -552,6 +697,39 @@ func (g *Gear) countAnswered(code string, latency time.Duration) {
 		g.counts.Latency.Observe(latency)
 	}
 	g.mu.Unlock()
+}
+
+// takeProgressLocked hands back the function that ends the interim reports of
+// the run that was going, or nil. The caller holds mu and calls it after
+// releasing it.
+func (g *Gear) takeProgressLocked() func() {
+	stop := g.stopProgress
+	g.stopProgress = nil
+	return stop
+}
+
+// startProgressLocked sends the tally of the run so far to the controller every
+// interval, when the start asked for progress. The caller holds mu. An interim
+// report of a run that has ended, or been replaced, is not sent.
+func (g *Gear) startProgressLocked(cmd ctrl.Command) {
+	every := runstats.ProgressEvery(cmd.Args)
+	if every <= 0 || cmd.Src == "" || g.reports == nil || g.rack == "" {
+		return
+	}
+	seq, to := g.runSeq, cmd.Src
+	g.stopProgress = runstats.Every(every, func() {
+		g.mu.Lock()
+		if g.runSeq != seq || !g.running {
+			g.mu.Unlock()
+			return
+		}
+		snap := g.snapshotLocked()
+		g.mu.Unlock()
+		snap.Interim = true
+		if err := runstats.Send(g.reports, to, g.rack, snap); err != nil {
+			g.logger.Warn("Cannot send an interim run report", "controller", to, "error", err)
+		}
+	})
 }
 
 // snapshotLocked copies the run tally. The caller holds mu.

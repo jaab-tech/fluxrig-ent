@@ -46,7 +46,7 @@ if __name__ == '__main__':
             'type': 'codec_iso8583',
             'deploy': 'sim-node-01',
             'config': {
-                'spec_path': 'iso8583-v87-ascii:v3.1.0',
+                'spec_path': 'iso8583-v87-ascii:v3.1.1',
                 'direction': 'encode',
                 'validation': 'off',
             },
@@ -57,7 +57,9 @@ if __name__ == '__main__':
             'deploy': 'sim-node-01',
             'config': {
                 'mode': 'server',
-                'bind': ':18583',
+                # Quoted, so the harness moves the port by FLUXRIG_TEST_PORT_OFFSET
+                # when it imports the scenario (the engine's lib/ports.py).
+                'bind': QuotedStr(':18583'),
                 'framing': 'length_prefix2',
                 'delimiter_append': False,
             },
@@ -83,7 +85,7 @@ if __name__ == '__main__':
                 'type': 'sim_source',
                 'deploy': 'sim-node-01',
                 'config': {
-                    'spec': 'iso8583-v87-ascii:v3.1.0',
+                    'spec': 'iso8583-v87-ascii:v3.1.1',
                     'seed': 20260904,
                     'trigger': 'on_load',
                     'rate': {
@@ -119,7 +121,7 @@ if __name__ == '__main__':
                 'type': 'sim_source',
                 'deploy': 'sim-node-01',
                 'config': {
-                    'spec': 'iso8583-v87-ascii:v3.1.0',
+                    'spec': 'iso8583-v87-ascii:v3.1.1',
                     'seed': 20260904,
                     'trigger': 'on_load',
                     'rate': {

@@ -1,0 +1,201 @@
+@import "tailwindcss";
+@plugin "daisyui";
+
+/* The rules the diagram library wrote in a <style> element, which the
+   Content Security Policy does not allow in the page. */
+.calm-diagram .calm-node {
+  transition: opacity 0.15s;
+}
+.calm-diagram .calm-node:hover {
+  opacity: 0.85;
+}
+/* The rates of a gear, inside it above its bottom edge; and a gear that takes
+   part in a run going on. */
+.calm-diagram .calm-flow {
+  font-family: sans-serif;
+  font-size: 9px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.calm-diagram .calm-flow-quiet {
+  font-style: italic;
+  font-weight: 400;
+  opacity: 0.7;
+}
+.calm-diagram .calm-flow-errors {
+  fill: #dc2626;
+}
+/* The Mixers of a cluster, a line each inside the Mixer node. */
+.calm-diagram .calm-cluster {
+  font-family: sans-serif;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.calm-diagram .calm-cluster-lease {
+  font-weight: 700;
+}
+.calm-diagram .calm-cluster-quiet {
+  font-style: italic;
+  opacity: 0.7;
+}
+.calm-diagram .calm-edge-errors {
+  stroke: #dc2626;
+}
+.calm-diagram .calm-run > rect {
+  filter: drop-shadow(0 0 5px #0ea5e9);
+}
+.calm-diagram .calm-selected > rect {
+  stroke-dasharray: 8 4;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+.calm-diagram .calm-edge {
+  transition: stroke-width 0.1s;
+}
+.calm-diagram .calm-edge-hit {
+  cursor: pointer;
+}
+.calm-diagram .calm-edge-hit:hover + .calm-edge,
+.calm-diagram .calm-edge:hover {
+  stroke-width: 3;
+}
+.calm-diagram .calm-edge-selected {
+  stroke: #6366f1;
+  stroke-width: 3.5;
+}
+
+/* Ports: markers on the outline of a gear. Joined is filled, empty is hollow. */
+.calm-diagram .calm-port {
+  cursor: pointer;
+}
+.calm-diagram .calm-port-hit {
+  fill: transparent;
+}
+.calm-diagram .calm-port-dot {
+  stroke-width: 1.5;
+}
+.calm-diagram .calm-port-input .calm-port-dot {
+  stroke: #1d4ed8;
+}
+.calm-diagram .calm-port-output .calm-port-dot {
+  stroke: #7e22ce;
+}
+.calm-diagram .calm-port-joined.calm-port-input .calm-port-dot {
+  fill: #3b82f6;
+}
+.calm-diagram .calm-port-joined.calm-port-output .calm-port-dot {
+  fill: #a855f7;
+}
+.calm-diagram .calm-port-empty .calm-port-dot {
+  fill: #ffffff;
+  stroke-dasharray: 2 1.5;
+}
+.calm-diagram .calm-port-undeclared .calm-port-dot {
+  fill: #fde047;
+  stroke: #b91c1c;
+}
+.calm-diagram .calm-port:hover .calm-port-dot,
+.calm-diagram .calm-port-selected .calm-port-dot {
+  stroke-width: 3;
+  r: 6;
+}
+.calm-diagram .calm-port-selected .calm-port-dot {
+  stroke: #f97316;
+}
+/* A tapped port: a green ring, dashed when the scenario only stores its records. */
+.calm-diagram .calm-tap-ring {
+  fill: none;
+  stroke: #059669;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.calm-diagram .calm-tap-ring-rec {
+  stroke-dasharray: 3 2;
+}
+/* A paused gear: its box dashed, so the PAUSED mark is not the only sign. */
+.calm-diagram g.calm-paused > rect {
+  stroke-dasharray: 4 3;
+}
+.calm-diagram .calm-port-label {
+  display: none;
+  font-family: sans-serif;
+  font-size: 8px;
+  font-weight: 600;
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: rgba(0, 0, 0, 0.55);
+  stroke-width: 2px;
+  pointer-events: none;
+}
+/* A name shows while the pointer is on its port; it follows its marker. */
+.calm-diagram .calm-port:hover + .calm-port-label {
+  display: inline;
+}
+.calm-diagram .calm-edge-related {
+  stroke: #f97316;
+  stroke-width: 3;
+}
+
+/* Sockets: where a gear meets the world outside fluxrig. A square, not a dot:
+   filled for a server, hollow for a client. The line is dashed in its colour. */
+.calm-diagram .calm-io {
+  cursor: pointer;
+}
+.calm-diagram .calm-io-mark {
+  fill: #14b8a6;
+  stroke: #0f766e;
+  stroke-width: 1.5;
+}
+.calm-diagram .calm-io-client .calm-io-mark {
+  fill: #ffffff;
+}
+.calm-diagram .calm-io:hover .calm-io-mark,
+.calm-diagram .calm-io-selected .calm-io-mark {
+  stroke-width: 3;
+}
+.calm-diagram .calm-io-selected .calm-io-mark {
+  stroke: #6366f1;
+}
+.calm-diagram .calm-io-label {
+  font-family: sans-serif;
+  font-size: 8px;
+  font-weight: 600;
+  fill: #ffffff;
+  paint-order: stroke;
+  stroke: #0f766e;
+  stroke-width: 2.5px;
+  pointer-events: none;
+}
+
+/* Paper: A4 with margins. A table row and a heading stay with what follows,
+   and a long line wraps instead of being cut at the edge. */
+@media print {
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+  html,
+  body {
+    background: #fff;
+  }
+  tr,
+  summary {
+    break-inside: avoid;
+  }
+  h1,
+  h2,
+  h3 {
+    break-after: avoid;
+  }
+  table {
+    font-size: 9pt;
+  }
+}
+
+/* A node or a port of the drawing that has the keyboard focus. */
+.calm-diagram [tabindex]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.calm-diagram [tabindex]:focus:not(:focus-visible) {
+  outline: none;
+}

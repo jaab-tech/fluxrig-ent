@@ -440,7 +440,7 @@ func (g *Gear) loadSpec(ctx sdk.GearContext) error {
 }
 
 // readSpecContent loads the spec from the store. The spec is a store reference such as
-// iso8583-v87-ascii:v3.1.0: reading one from a file path is not supported, and the error
+// iso8583-v87-ascii:v3.1.1: reading one from a file path is not supported, and the error
 // says why the store did not give it, not only that a file cannot be read.
 func (g *Gear) readSpecContent(ctx sdk.GearContext) ([]byte, error) {
 	if g.mgr == nil {
@@ -711,10 +711,16 @@ func (g *Gear) handleControlCommand(cmd ctrl.Command) {
 	case ctrl.CmdSimStart:
 		g.logger.Info("Received sim.start command", "args", cmd.Args)
 		g.mu.Lock()
+		var opened, previous *sourceRun
 		if !g.running {
-			g.run = &sourceRun{id: cmd.Args[runstats.RunKey], started: time.Now().UnixNano(), controller: cmd.Src}
+			previous = g.run
+			opened = &sourceRun{id: cmd.Args[runstats.RunKey], started: time.Now().UnixNano(), controller: cmd.Src}
+			g.run = opened
 		}
 		g.mu.Unlock()
+		// A run that is replaced stops reporting; the one that opens may ask to.
+		previous.endProgress()
+		g.startProgress(opened, cmd.Args)
 		if seed, ok := g.seedArg(cmd); ok {
 			g.mu.Lock()
 			g.cfg.Seed = seed
@@ -756,6 +762,7 @@ func (g *Gear) handleControlCommand(cmd ctrl.Command) {
 		g.closeStopLocked()
 		rc, done := g.run, g.genDone
 		g.mu.Unlock()
+		rc.endProgress()
 		// The counters go back to the gear that stopped the run, once the
 		// generation loop that ran it has exited and the count is final.
 		go g.publishStats(cmd.Src, rc, done)
@@ -818,6 +825,54 @@ type sourceRun struct {
 	controller string // the gear that started the run; it receives the counters
 	sent       atomic.Uint64
 	reported   sync.Once // the counters go out once, whichever way the run ends
+
+	progressMu   sync.Mutex
+	stopProgress func() // ends the interim reports of the run; nil when it sends none
+}
+
+// endProgress stops the interim reports of the run. A nil run, or one that sends
+// none, is left as it is.
+func (rc *sourceRun) endProgress() {
+	if rc == nil {
+		return
+	}
+	rc.progressMu.Lock()
+	stop := rc.stopProgress
+	rc.stopProgress = nil
+	rc.progressMu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
+// startProgress sends the count of run rc so far to the controller every
+// interval, when the start asked for progress: the controller names the
+// interval in the arguments of its sim.start. The report that ends the run is
+// still the one that counts. A run with no controller, no bus or no Rack name
+// has nobody to report to.
+func (g *Gear) startProgress(rc *sourceRun, args map[string]string) {
+	every := runstats.ProgressEvery(args)
+	if rc == nil || every <= 0 || rc.controller == "" || g.reports == nil || g.rack == "" {
+		return
+	}
+	stop := runstats.Every(every, func() {
+		err := runstats.Send(g.reports, rc.controller, g.rack, runstats.Report{
+			Gear:      g.name,
+			Role:      runstats.RoleSource,
+			Protocol:  "iso8583",
+			RunID:     rc.id,
+			StartedAt: rc.started,
+			StoppedAt: time.Now().UnixNano(),
+			Sent:      rc.sent.Load(),
+			Interim:   true,
+		})
+		if err != nil {
+			g.logger.Warn("Cannot send an interim run report", "controller", rc.controller, "error", err)
+		}
+	})
+	rc.progressMu.Lock()
+	rc.stopProgress = stop
+	rc.progressMu.Unlock()
 }
 
 // publishStats waits for the generation loop of the run to exit, so the count is

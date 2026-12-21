@@ -1,0 +1,113 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+
+name: CI
+
+on:
+  push:
+    branches: ['main*', 'feat/*', 'fix/*', 'docs/*', 'test/*', 'chore/*']
+  pull_request:
+    branches: ['main*']
+
+# One run per branch at a time; a newer push cancels an older run, except on
+# the trunk, where each merge keeps its own record.
+concurrency:
+  group: ci-${{ github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: ${{ !startsWith(github.ref_name, 'main') }}
+
+permissions:
+  contents: read
+
+jobs:
+  studio:
+    # Lint, typecheck, unit tests and the build of Studio. The build
+    # output is committed, and the job fails when it does not match the source.
+    # The self-hosted runner serves only the private repositories, so the
+    # public repository runs on a GitHub-hosted runner. A pull request from a
+    # fork also runs on a hosted runner: the self-hosted runner must never run
+    # a contributor's code. Neither must it run the install scripts of an npm
+    # package that a Dependabot pull request brings in, so those run hosted.
+    runs-on: ${{ (github.repository == 'jaab-tech/fluxrig-ent' || (github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository) || github.actor == 'dependabot[bot]') && 'ubuntu-latest' || fromJSON('["self-hosted","oci-int"]') }}
+    steps:
+      # The self-hosted runner keeps its workspace between jobs. A cached .git
+      # that lacks an object fails every checkout with "missing blob object"
+      # until someone deletes it, so a cache that fails its own check goes.
+      - name: Drop a corrupt cached checkout
+        if: runner.environment == 'self-hosted'
+        run: |
+          if [ -d .git ] && ! git -c safe.directory="$PWD" fsck --connectivity-only --no-dangling >/dev/null 2>&1; then
+            echo "The cached checkout is corrupt; removing it."
+            find . -mindepth 1 -delete
+          fi
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: studio/.nvmrc
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: make studio-check
+      # The packages of the bundle, against the advisories that npm knows when
+      # the job runs.
+      - run: make studio-audit
+
+  go:
+    # The private dev line builds against the engine checked out beside it
+    # (the replace directive in go.mod names ../fluxrig). The engine is a
+    # private repository, so the job clones it with a deploy key that infra
+    # provides. A published tag has no replace directive and builds against
+    # the published engine module.
+    # The same choice of runner as Studio job. Go modules run no code
+    # when they are fetched, so a Dependabot pull request stays on the
+    # self-hosted runner here.
+    runs-on: ${{ (github.repository == 'jaab-tech/fluxrig-ent' || (github.event.pull_request && github.event.pull_request.head.repo.full_name != github.repository)) && 'ubuntu-latest' || fromJSON('["self-hosted","oci-int"]') }}
+    defaults:
+      run:
+        working-directory: fluxrig-ent
+    steps:
+      # As in Studio job, for the two checkouts of this job.
+      - name: Drop a corrupt cached checkout
+        if: runner.environment == 'self-hosted'
+        working-directory: .
+        run: |
+          for d in fluxrig-ent fluxrig; do
+            if [ -d "$d/.git" ] && ! git -C "$d" -c safe.directory="$PWD/$d" fsck --connectivity-only --no-dangling >/dev/null 2>&1; then
+              echo "The cached checkout $d is corrupt; removing it."
+              rm -r -- "$d"
+            fi
+          done
+      - uses: actions/checkout@v7
+        with:
+          path: fluxrig-ent
+      # A dev line names the engine checked out beside it in go.mod; a
+      # published tree has no replace directive and needs no checkout. The
+      # engine's private repository is named as this one, without "-ent", and
+      # its default branch is the one the dev line builds against.
+      - name: Where the engine comes from
+        id: engine
+        run: |
+          if grep -qE '^replace github.com/jaab-tech/fluxrig => \.\./fluxrig$' go.mod; then
+            echo "beside=true" >> "$GITHUB_OUTPUT"
+            echo "repository=${GITHUB_REPOSITORY/fluxrig-ent/fluxrig}" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy key for the engine
+        if: steps.engine.outputs.beside == 'true'
+        working-directory: .
+        env:
+          ENGINE_DEPLOY_KEY: ${{ secrets.ENGINE_DEPLOY_KEY }}
+        run: |
+          if [ -z "$ENGINE_DEPLOY_KEY" ]; then
+            echo "::error::The secret ENGINE_DEPLOY_KEY is not set: infra provides the read-only deploy key of the private engine repository."
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        if: steps.engine.outputs.beside == 'true'
+        with:
+          repository: ${{ steps.engine.outputs.repository }}
+          path: fluxrig
+          ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: fluxrig-ent/go.mod
+      - run: make vet
+      - run: make test
+      - run: make build

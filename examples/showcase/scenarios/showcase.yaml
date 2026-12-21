@@ -1,0 +1,278 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+#
+# The scenario of the fluxrig showcase: Bitcoin settlement.
+#
+# Each new transaction of the public Bitcoin network is a settlement
+# instruction of a payment switch, priced in US dollars. The switch sends it to
+# the issuer, whose responder plays the risk desk: it approves a payment up to
+# a single-payment limit of 10,000.00 US dollars, and declines a payment above
+# it.
+#
+# The topology that fluxrig Studio draws is this file: each gear below is a box,
+# and each wire at the end is a line. Nothing on that screen is drawn by hand.
+#
+#   rack-switch:  mempool.space -> public-source -> encode-request
+#                   -> send-request
+#   rack-issuer:  -> listen-request -> decode-request -> responder
+#                   -> encode-reply -> listen-request
+#   rack-switch:  -> send-request -> decode-reply -> reply-sink
+#
+# The meaning of every field is in specs/showcase.yaml. This file says where
+# the messages go and how a transaction becomes a message.
+#
+# History: 1.0.0 and 1.1.0 told a parametric weather payout from the alerts of
+# the US National Weather Service. That feed can be quiet for minutes. 2.0.0
+# reads the Bitcoin mempool, which never is. 2.1.0 runs the switch and the
+# responder on two Racks, as two parties of a payment network would. 2.2.0
+# lets the responder answer the transactions of a batch at the same time,
+# each after its own delay of 15 to 35 ms. 2.3.0 taps the frame side of the
+# three codec gears, so the Mixer stores their messages, masked, for an hour.
+
+meta:
+  name: "showcase"
+  version: "2.3.0"
+
+# Two Racks, two parties. The switch makes the traffic and sends it, and the
+# issuer answers it. They share no bus subject: the only thing between them is
+# a TCP connection, framed as on a payment network.
+racks:
+  - name: "rack-switch"
+    labels:
+      role: "switch"
+  - name: "rack-issuer"
+    labels:
+      role: "issuer"
+
+gears:
+  # The source asks mempool.space for the 10 newest transactions of the
+  # mempool once every 3 seconds, whatever the number of visitors. That is
+  # about 150 new transactions a minute. The request names its client in the
+  # User-Agent.
+  - name: "public-source"
+    type: "bento"
+    deploy: "rack-switch"
+    # Studio draws what the source reads as a box outside the Racks.
+    labels:
+      name: "Bitcoin mempool"
+      played_by: "mempool.space public API"
+    config:
+      ports:
+        outputs: ["out"]
+      bento:
+        input:
+          http_client:
+            url: "https://mempool.space/api/mempool/recent"
+            verb: "GET"
+            headers:
+              User-Agent: "(fluxrig-showcase, https://demo.fluxrig.org)"
+              Accept: "application/json"
+            rate_limit: "public_api"
+            timeout: "10s"
+            retry_period: "5s"
+            max_retry_backoff: "5m"
+        rate_limit_resources:
+          - label: "public_api"
+            local:
+              count: 1
+              interval: 3s
+        cache_resources:
+          # A transaction is settled once: the source remembers each one it
+          # has seen for an hour, and drops it when the feed lists it again.
+          - label: "seen_txs"
+            memory:
+              default_ttl: 1h
+          # The price is read at most once a minute and shared by every
+          # transaction of that minute.
+          - label: "price"
+            memory:
+              default_ttl: 60s
+        pipeline:
+          # One thread, so the counter of DE 11 below is one counter.
+          threads: 1
+          processors:
+            # The answer is a list of transactions. Split it into one message
+            # per transaction.
+            - unarchive:
+                format: json_array
+            # Drop the transactions already seen, before they use a trace
+            # number.
+            - dedupe:
+                cache: "seen_txs"
+                key: '${! json("txid") }'
+            # Add the price of one bitcoin in US dollars, from the cache when
+            # it is younger than a minute.
+            - branch:
+                request_map: 'root = ""'
+                processors:
+                  - cached:
+                      cache: "price"
+                      key: "usd"
+                      ttl: 60s
+                      processors:
+                        - http:
+                            url: "https://mempool.space/api/v1/prices"
+                            verb: "GET"
+                            headers:
+                              User-Agent: "(fluxrig-showcase, https://demo.fluxrig.org)"
+                              Accept: "application/json"
+                            timeout: "10s"
+                result_map: 'root.price_usd = this.USD'
+            # The transaction becomes a settlement instruction (0200). Each
+            # name on the left is an alias of the spec, so the encoder knows
+            # its field. A transaction with no price is dropped: an amount of
+            # zero would be a false approval.
+            - mapping: |
+                let price = this.price_usd.or(0).int64()
+                let fee_rate = this.fee / this.vsize
+                let band = if $fee_rate >= 5 { "P" } else if $fee_rate >= 2 { "S" } else if $fee_rate >= 1 { "E" } else { "B" }
+                let tenths = [($fee_rate * 10).round(), 99999].min().int64()
+
+                # The amount in cents of US dollars: satoshis times dollars
+                # per bitcoin, divided by 100,000,000, times 100. DE 4 holds
+                # 12 digits.
+                root.amount = [(this.value * $price / 1000000).round(), 999999999999].min().int64()
+                root.currency = "840"
+                root.card.pan = "4111111111111111"
+                root.proc_code = "400000"
+                root.txn_datetime = now().ts_format("0102150405", "UTC")
+                root.stan = counter(min: 1, max: 999999)
+                root.terminal_id = "SHOW0001"
+                root.card_acceptor = "Bitcoin network via mempool.space"
+                root.facts = $band + "%05d".format($tenths) + "%016d".format(this.value.int64()) + "%07d".format($price) + this.txid.slice(0, 16)
+                meta "iso8583.mti" = "0200"
+                root = if $price <= 0 { deleted() }
+
+  # The switch side, on rack-switch: encode by the spec, then send over TCP to
+  # the issuer with a 2-byte length prefix, as many payment networks frame
+  # their messages. rack-issuer is the host name of the issuer's Rack.
+  # encode-request is a tap point: Studio shows each instruction as the switch
+  # sends it.
+  - name: "encode-request"
+    type: "codec_iso8583"
+    deploy: "rack-switch"
+    config:
+      spec_path: "specs/showcase.yaml"
+      direction: "encode"
+      on_error: "reject"
+    # The tap is on the output, where the instruction is an ISO 8583 frame.
+    # The Mixer keeps the masked copy of each message for an hour, so the
+    # traffic view can show the messages from before it was opened. The two
+    # decoders do the same on their input.
+    taps:
+      out:
+        keep: "1h"
+
+  - name: "send-request"
+    type: "io_iso8583"
+    deploy: "rack-switch"
+    config:
+      mode: "client"
+      connect: "rack-issuer:18583"
+      frame_length_size: 2
+      frame_length_endian: "big"
+      encoding: "ascii"
+      reconnect_wait: "1s"
+
+  # The issuer side, on rack-issuer: receive the frame, decode it by the same
+  # spec, and decide. The decision goes back on the same connection.
+  - name: "listen-request"
+    type: "io_iso8583"
+    deploy: "rack-issuer"
+    config:
+      mode: "server"
+      bind: "0.0.0.0:18583"
+      frame_length_size: 2
+      frame_length_endian: "big"
+      encoding: "ascii"
+      strict_connection_routing: true
+
+  # A tap point: Studio shows each instruction as the issuer reads it.
+  - name: "decode-request"
+    type: "codec_iso8583"
+    deploy: "rack-issuer"
+    config:
+      spec_path: "specs/showcase.yaml"
+      direction: "decode"
+      on_error: "reject"
+    taps:
+      in:
+        keep: "1h"
+
+  # The responder plays the risk desk of the issuer. A settlement is declined
+  # with code 61 unless its amount is within the single-payment limit of
+  # 10,000.00 US dollars. DE 4 is an amount by the spec, so the rule compares
+  # it as a number, in cents. An approved settlement gets a new authorization
+  # code. A declined settlement gets no code.
+  - name: "responder"
+    type: "sim_responder"
+    deploy: "rack-issuer"
+    config:
+      spec: "showcase:v2.0.0"
+      trigger: "on_load"
+      # Each answer waits on its own: 25 ms, plus or minus up to 10 ms. The
+      # mempool sends its transactions in batches, and they do not queue
+      # behind each other.
+      delay: "25ms"
+      delay_jitter: "10ms"
+      default:
+        "39": "61"
+      rules:
+        - name: "within the limit"
+          when: "field(4) <= 1000000"
+          set:
+            "39": "00"
+            "38": "$AUTH"
+
+  - name: "encode-reply"
+    type: "codec_iso8583"
+    deploy: "rack-issuer"
+    config:
+      spec_path: "specs/showcase.yaml"
+      direction: "encode"
+      on_error: "reject"
+
+  # A tap point: Studio pairs each decision here with the instruction that
+  # encode-request sent, by DE 11 and DE 41, and shows the round trip. A tap
+  # pairs only what one Rack sees, so both tap points are on rack-switch.
+  - name: "decode-reply"
+    type: "codec_iso8583"
+    deploy: "rack-switch"
+    config:
+      spec_path: "specs/showcase.yaml"
+      direction: "decode"
+      on_error: "reject"
+    taps:
+      in:
+        keep: "1h"
+
+  - name: "reply-sink"
+    type: "bento"
+    deploy: "rack-switch"
+    config:
+      ports:
+        inputs: ["in"]
+      bento:
+        output:
+          stdout: {}
+
+wires:
+  # The instruction: from the mempool to the responder.
+  - from: "public-source.out"
+    to: "encode-request.in"
+  - from: "encode-request.out"
+    to: "send-request.in"
+  - from: "listen-request.out"
+    to: "decode-request.in"
+  - from: "decode-request.out"
+    to: "responder.in"
+
+  # The decision: from the responder back to the switch.
+  - from: "responder.out"
+    to: "encode-reply.in"
+  - from: "encode-reply.out"
+    to: "listen-request.in"
+  - from: "send-request.out"
+    to: "decode-reply.in"
+  - from: "decode-reply.out"
+    to: "reply-sink.in"

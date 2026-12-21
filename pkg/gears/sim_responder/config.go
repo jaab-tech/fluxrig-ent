@@ -31,13 +31,25 @@ type Config struct {
 	// Delay is the base latency to simulate scheme processing time.
 	Delay string `json:"delay" yaml:"delay"`
 
+	// DelayJitter varies the delay of each response: the gear adds a uniform
+	// random offset between -DelayJitter and +DelayJitter, and a result below
+	// zero waits no time. Empty (the default) keeps the delay fixed.
+	DelayJitter string `json:"delay_jitter" yaml:"delay_jitter"`
+
+	// Concurrency is how many responses can wait for their delay at the same
+	// time. Each waits on its own. When all are waiting, the next request
+	// waits for a free one. Zero takes DefaultConcurrency; 1 answers one
+	// request at a time, in order.
+	Concurrency int `json:"concurrency" yaml:"concurrency"`
+
 	// Timezone is the clock that $NOW and $RRN render: "local" (the zone of the
 	// machine, the default), "GMT" or "UTC", or the name of a zone such as
 	// "America/Montevideo".
 	Timezone string `json:"timezone" yaml:"timezone"`
 
-	// Seed makes $AUTH/$RAND/$ENUM reproducible across runs and across a
-	// sim.reset, the same way sim_source.Config.Seed does. Zero (the
+	// Seed makes $AUTH/$RAND/$ENUM and the delay jitter reproducible across
+	// runs and across a sim.reset, for the same requests in the same order,
+	// the same way sim_source.Config.Seed does. Zero (the
 	// default) keeps the responder's prior behavior: seeded from the wall
 	// clock, so replies vary run to run. Set it when a test or a demo needs
 	// the exact same replies for the exact same requests.
@@ -74,11 +86,16 @@ type ResponderRule struct {
 	Delay string `json:"delay,omitempty" yaml:"delay,omitempty"`
 }
 
+// DefaultConcurrency is how many responses wait at the same time when the
+// configuration does not say.
+const DefaultConcurrency = 64
+
 // DefaultConfig returns a Config with sensible defaults.
 func DefaultConfig() Config {
 	return Config{
-		Trigger: "on_load",
-		Delay:   "50ms",
+		Trigger:     "on_load",
+		Delay:       "50ms",
+		Concurrency: DefaultConcurrency,
 	}
 }
 

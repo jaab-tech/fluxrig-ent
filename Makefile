@@ -43,7 +43,7 @@ ENGINE_SRC := $(shell find $(FLUXRIG_DIR)/cmd $(FLUXRIG_DIR)/pkg -name '*.go' -n
 # Where engine-names puts the enterprise builds under the engine's names.
 ENGINE_NAMES := $(CURDIR)/bin/engine-names
 
-.PHONY: all build vet test check-catalog engine-names test-e2e test-robot gear-docs clean help
+.PHONY: all build vet test check-catalog engine-names test-e2e test-robot test-robot-studio gear-docs studio-deps studio studio-api studio-check studio-audit studio-preview studio-preview-stop studio-e2e clean help
 
 all: vet test build
 
@@ -127,6 +127,74 @@ test-robot: check-catalog engine-names ## Run the Robot suites for the enterpris
 	@GOMODCACHE="$$(go env GOMODCACHE)" $(MAKE) --no-print-directory -C $(FLUXRIG_DIR) robot-prep
 	FLUXRIG_BIN_DIR=$(ENGINE_NAMES) FLUXRIG_DIR=$(FLUXRIG_ABS) \
 		$(FLUXRIG_ABS)/test/robot/run.sh $(CURDIR)/test/robot/suites/simulator
+	$(MAKE) --no-print-directory test-robot-studio
+
+# Studio's API as a browser uses it: the sign-in, the session cookie, the header
+# of a write, the tap of the traffic view, a retire, the sign-out.
+test-robot-studio: check-catalog engine-names ## Run the Robot suite for Studio's API
+	@GOMODCACHE="$$(go env GOMODCACHE)" $(MAKE) --no-print-directory -C $(FLUXRIG_DIR) robot-prep
+	FLUXRIG_BIN_DIR=$(ENGINE_NAMES) FLUXRIG_DIR=$(FLUXRIG_ABS) \
+		$(FLUXRIG_ABS)/test/robot/run.sh $(CURDIR)/test/robot/suites/studio
+
+# Studio is a Vite build of studio/ into pkg/studio/web, which is
+# committed: Go alone builds this repository, and Node runs only here and in CI.
+STUDIO_DIR := studio
+
+studio-deps: ## Install Studio's locked dependencies
+	cd $(STUDIO_DIR) && npm ci --no-audit --no-fund
+
+studio: studio-deps ## Build Studio into pkg/studio/web
+	cd $(STUDIO_DIR) && npm run build
+
+studio-api: studio-deps ## Generate the typed API client from the engine's spec (FLUXRIG_SWAGGER overrides the spec)
+	cd $(STUDIO_DIR) && npm run api
+
+studio-check: studio ## Lint, typecheck and test Studio; fail when the committed build is stale
+	cd $(STUDIO_DIR) && npm run lint && npm run typecheck && npm test
+	@if [ -n "$$(git status --porcelain -- pkg/studio/web)" ]; then \
+		git status --short -- pkg/studio/web; \
+		echo "pkg/studio/web does not match studio/: run make studio and commit the result"; \
+		exit 1; \
+	fi
+
+# Only the packages that ship in the bundle. A finding in a build or test tool
+# does not reach the reader of Studio, and it would fail this target for
+# nothing. npm reads the lock file: no install is needed.
+studio-audit: ## Fail when a package of Studio's bundle has a known vulnerability
+	cd $(STUDIO_DIR) && npm audit --omit=dev
+
+# A Mixer with Studio, and the Racks of a scenario, for looking at the
+# Studio by hand. It builds against FLUXRIG_DIR, which needs the extension hook
+# of the engine (api.RegisterExtension); set it in .env.local or on the command
+# line. This repository's go.mod is not touched.
+PREVIEW_DIR       ?= $(CURDIR)/.preview
+PREVIEW_API_PORT  ?= 8090
+PREVIEW_NATS_PORT ?= 4222
+PREVIEW_TIMEOUT   ?= 90
+PREVIEW_SCENARIO  ?= $(FLUXRIG_ABS)/examples/scenarios/payment_switch_two_regions.yaml
+PREVIEW_SPECS_DIR ?=
+PREVIEW_TOKEN_FILE ?= $(HOME)/.cache/fluxrig/studio-preview-token
+export PREVIEW_DIR PREVIEW_API_PORT PREVIEW_NATS_PORT PREVIEW_TIMEOUT PREVIEW_SCENARIO PREVIEW_SPECS_DIR PREVIEW_TOKEN_FILE FLUXRIG_ABS
+
+studio-preview: studio ## Run a Mixer with Studio and the Racks of a scenario (FLUXRIG_DIR needs the extension hook)
+	scripts/studio-preview.sh start
+
+# Studio's end-to-end tests against real binaries. Each set of tests gets a
+# Mixer and Racks of its own, on these ports, with the scenario its tests need,
+# and a token made for the run: the preview of studio-preview is not touched.
+STUDIO_E2E_API_PORT  ?= 18290
+STUDIO_E2E_NATS_PORT ?= 14390
+STUDIO_E2E_FOLLOWER_API_PORT ?= 18291
+STUDIO_E2E_TIMEOUT   ?= 120
+STUDIO_E2E_SPECS_DIR ?= $(FLUXRIG_ABS)/examples/specs
+
+studio-e2e: studio ## Run Studio's end-to-end tests, each set on a Mixer of its own (STUDIO_E2E_SETS picks sets)
+	FLUXRIG_ABS=$(FLUXRIG_ABS) STUDIO_E2E_API_PORT=$(STUDIO_E2E_API_PORT) STUDIO_E2E_NATS_PORT=$(STUDIO_E2E_NATS_PORT) \
+		STUDIO_E2E_FOLLOWER_API_PORT=$(STUDIO_E2E_FOLLOWER_API_PORT) \
+		STUDIO_E2E_TIMEOUT=$(STUDIO_E2E_TIMEOUT) STUDIO_E2E_SPECS_DIR=$(STUDIO_E2E_SPECS_DIR) scripts/studio-e2e.sh
+
+studio-preview-stop: ## Stop the Mixer and the Racks of studio-preview
+	scripts/studio-preview.sh stop
 
 clean: ## Remove the built binaries
 	rm -rf bin

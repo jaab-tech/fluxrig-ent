@@ -67,10 +67,17 @@ type ClosingEvent struct {
 	Type      string `json:"type"`
 	RunID     string `json:"run_id"`
 	Timestamp int64  `json:"timestamp"`
-	Verdict   string `json:"verdict"`
-	Status    string `json:"status"`
-	Targets   int    `json:"targets"`
-	Duration  string `json:"duration"`
+	// TestCase is the test case the run ran, which judged it. ScenarioURN and
+	// ScenarioHash name the scenario that was active when it started, as
+	// name:tag and as the hash of its bytes, so a verdict names what produced
+	// it. They are empty when the Mixer did not say.
+	TestCase     string `json:"test_case,omitempty"`
+	ScenarioURN  string `json:"scenario_urn,omitempty"`
+	ScenarioHash string `json:"scenario_hash,omitempty"`
+	Verdict      string `json:"verdict"`
+	Status       string `json:"status"`
+	Targets      int    `json:"targets"`
+	Duration     string `json:"duration"`
 	// The counts are scoped by role, because two targets can see the same
 	// message: an observer and a responder both see every request. Sent comes
 	// from the sources, Received and Answered from the responders, Observed
@@ -121,10 +128,15 @@ type ClosingEvent struct {
 
 // run collects the counters of one run, one per target gear.
 type run struct {
-	id       string
-	order    []string
-	expected map[string]bool
-	sources  map[string]bool // the targets that generate traffic
+	id string
+	// testCase is the test case this run runs, which judges it. Empty means the
+	// one the configuration marks as active.
+	testCase string
+	// scenarioURN and scenarioHash are what the start said the active scenario was.
+	scenarioURN, scenarioHash string
+	order                     []string
+	expected                  map[string]bool
+	sources                   map[string]bool // the targets that generate traffic
 
 	mu      sync.Mutex
 	reports map[string]runstats.Report
@@ -237,6 +249,12 @@ func (g *Gear) recordReport(subject string, data []byte) {
 		g.log.Warn("ignoring a run report for another run", "gear", rep.Gear, "run_id", rep.RunID)
 		return
 	}
+	// The counts so far are for whoever follows the run; the run is judged by
+	// the report that ends it, and the first report of a gear would be taken as
+	// that one.
+	if rep.Interim {
+		return
+	}
 	r.add(rep)
 }
 
@@ -302,14 +320,17 @@ func (g *Gear) waitFor(r *run, done func() bool) string {
 func (g *Gear) emitClosing(r *run, status string) {
 	reports, missing := r.snapshot()
 	evt := ClosingEvent{
-		Type:      "test.closing",
-		RunID:     r.id,
-		Timestamp: time.Now().UnixNano(),
-		Status:    status,
-		Targets:   len(r.order),
-		Duration:  time.Duration(g.cfg.Duration).String(),
-		Missing:   missing,
-		Reports:   reports,
+		Type:         "test.closing",
+		RunID:        r.id,
+		Timestamp:    time.Now().UnixNano(),
+		TestCase:     g.caseOf(r),
+		ScenarioURN:  r.scenarioURN,
+		ScenarioHash: r.scenarioHash,
+		Status:       status,
+		Targets:      len(r.order),
+		Duration:     time.Duration(g.cfg.Duration).String(),
+		Missing:      missing,
+		Reports:      reports,
 	}
 	var window time.Duration
 	var roundTrip, service runstats.Histogram
@@ -359,18 +380,28 @@ func (g *Gear) emitClosing(r *run, status string) {
 	evt.ServiceP50Ms = ms(service.Quantile(0.50))
 	evt.ServiceP90Ms = ms(service.Quantile(0.90))
 	evt.ServiceP99Ms = ms(service.Quantile(0.99))
-	evt.Criteria, evt.Verdict = g.judge(evt)
+	evt.Criteria, evt.Verdict = g.judge(evt, r)
 	g.emitAuditEvent(evt, evt.Type, evt.RunID)
 }
 
-// judge checks the closing event against the active test case's criteria.
+// caseOf is the test case a run runs: the one its start named, or the active
+// one of the configuration.
+func (g *Gear) caseOf(r *run) string {
+	if r != nil && r.testCase != "" {
+		return r.testCase
+	}
+	return g.cfg.ActiveTestCase
+}
+
+// judge checks the closing event against the criteria of the run's test case.
 // The status comes first: a run where a target did not report is
 // inconclusive whatever its numbers say, because they are not all there.
-func (g *Gear) judge(evt ClosingEvent) ([]CriterionResult, string) {
-	if g.cfg.ActiveTestCase == "" {
+func (g *Gear) judge(evt ClosingEvent, rn *run) ([]CriterionResult, string) {
+	name := g.caseOf(rn)
+	if name == "" {
 		return nil, VerdictNotEvaluated
 	}
-	crit := g.cfg.TestCases[g.cfg.ActiveTestCase].Criteria
+	crit := g.cfg.TestCases[name].Criteria
 	if crit.empty() {
 		return nil, VerdictNotEvaluated
 	}
@@ -411,7 +442,7 @@ func (g *Gear) judge(evt ClosingEvent) ([]CriterionResult, string) {
 	}
 	if crit.MinTPSRatio != nil {
 		r := CriterionResult{Name: "min_tps_ratio", Threshold: *crit.MinTPSRatio}
-		requested := g.requestedTPS()
+		requested := g.requestedTPS(rn)
 		switch {
 		case requested <= 0:
 			r.Result, r.Note = CriterionNotMeasurable, "no source target names a rate"
@@ -465,7 +496,7 @@ func (g *Gear) judge(evt ClosingEvent) ([]CriterionResult, string) {
 
 // requestedTPS is the rate the run asked of its sources: each source target's
 // own rate, or its test case's.
-func (g *Gear) requestedTPS() float64 {
+func (g *Gear) requestedTPS(r *run) float64 {
 	var total float64
 	for _, t := range g.cfg.Targets {
 		if t.Kind != "source" {
@@ -473,7 +504,7 @@ func (g *Gear) requestedTPS() float64 {
 		}
 		rate := t.RateTPS
 		if rate <= 0 {
-			rate = g.cfg.testCaseFor(t).RateTPS
+			rate = g.cfg.testCaseIn(t, g.caseOf(r)).RateTPS
 		}
 		total += rate
 	}

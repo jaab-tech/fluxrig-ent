@@ -52,6 +52,7 @@ type Responder struct {
 	clock func() time.Time // replaced by tests; nil reads the machine's clock
 
 	baseDelay time.Duration
+	jitter    time.Duration
 }
 
 // effectiveDefaults is the response's starting values: the spec's responder
@@ -76,6 +77,7 @@ func NewResponder(spec *sdl.Spec, meta *sdl.FieldMeta, cfg Config, idgen sdk.IDG
 	}
 	cfg.Default = effectiveDefaults(spec, cfg.Default)
 	baseDelay, _ := ParseDelay(cfg.Delay)
+	jitter, _ := ParseDelay(cfg.DelayJitter)
 	// Validate refuses a timezone that does not resolve, so a failure here falls back to
 	// the machine's zone.
 	loc, err := simmacro.Location(cfg.Timezone)
@@ -91,6 +93,7 @@ func NewResponder(spec *sdl.Spec, meta *sdl.FieldMeta, cfg Config, idgen sdk.IDG
 		rand:        rand.New(src),
 		seqCounters: make(map[string]uint64),
 		baseDelay:   baseDelay,
+		jitter:      jitter,
 	}
 }
 
@@ -140,8 +143,8 @@ var knownMacros = map[string]bool{
 }
 
 // Validate checks the configuration the way a request would use it, so that a scenario
-// with a mistake fails when it is applied and not by answering wrongly: a delay that is
-// not a duration, a rule that lacks a name, a when or a set, a when expression that does
+// with a mistake fails when it is applied and not by answering wrongly: a delay or a
+// jitter that is not a duration, a concurrency below zero, a rule that lacks a name, a when or a set, a when expression that does
 // not parse, a field key that names no field, and a macro that does not exist.
 func (r *Responder) Validate() error {
 	if _, err := simmacro.Location(r.cfg.Timezone); err != nil {
@@ -149,6 +152,12 @@ func (r *Responder) Validate() error {
 	}
 	if err := validateDelay(r.cfg.Delay); err != nil {
 		return fmt.Errorf("delay: %w", err)
+	}
+	if err := validateDelay(r.cfg.DelayJitter); err != nil {
+		return fmt.Errorf("delay_jitter: %w", err)
+	}
+	if r.cfg.Concurrency < 0 {
+		return fmt.Errorf("concurrency: %d is negative; use 0 for the default of %d, or 1 to answer one request at a time", r.cfg.Concurrency, DefaultConcurrency)
 	}
 	if err := r.validateSet(r.cfg.Default); err != nil {
 		return fmt.Errorf("default: %w", err)
@@ -214,28 +223,59 @@ func (r *Responder) validateSet(set map[string]string) error {
 	return nil
 }
 
-// ProcessRequest processes an incoming request and generates a response.
+// ProcessRequest builds the response to a request and returns it after its
+// delay.
 func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*fluxmsg.FluxMsg, error) {
+	resp, delay, err := r.Prepare(req)
+	if err != nil {
+		return nil, err
+	}
+	if delay > 0 {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(delay):
+		}
+	}
+	return resp, nil
+}
+
+// jittered adds the configured jitter to a delay: a uniform offset between
+// -jitter and +jitter, drawn from the responder's RNG so a seed repeats it.
+// A result below zero is no delay.
+func (r *Responder) jittered(d time.Duration) time.Duration {
+	if r.jitter <= 0 {
+		return d
+	}
+	r.mu.Lock()
+	offset := time.Duration(r.rand.Int64N(int64(2*r.jitter)+1)) - r.jitter
+	r.mu.Unlock()
+	return max(d+offset, 0)
+}
+
+// Prepare builds the response to a request and the delay to send it after,
+// without waiting. The response names the request in RefFluxID.
+func (r *Responder) Prepare(req *fluxmsg.FluxMsg) (*fluxmsg.FluxMsg, time.Duration, error) {
 	// Extract request MTI
 	reqMTI := req.Metadata["iso8583.mti"]
 	if reqMTI == "" {
-		return nil, fmt.Errorf("request missing MTI")
+		return nil, 0, fmt.Errorf("request missing MTI")
 	}
 
 	// Find response MTI from spec catalog
 	reqMsg, ok := r.spec.Messages.Catalog[reqMTI]
 	if !ok {
-		return nil, fmt.Errorf("request MTI %q not in catalog", reqMTI)
+		return nil, 0, fmt.Errorf("request MTI %q not in catalog", reqMTI)
 	}
 
 	respMTI := reqMsg.PairsWith
 	if respMTI == "" {
-		return nil, fmt.Errorf("request MTI %q has no pairs_with", reqMTI)
+		return nil, 0, fmt.Errorf("request MTI %q has no pairs_with", reqMTI)
 	}
 
 	respMsg, ok := r.spec.Messages.Catalog[respMTI]
 	if !ok {
-		return nil, fmt.Errorf("response MTI %q not in catalog", respMTI)
+		return nil, 0, fmt.Errorf("response MTI %q not in catalog", respMTI)
 	}
 
 	// Build response fields. The values keep the shape the codec gave them:
@@ -292,14 +332,8 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 		}
 	}
 
-	// Apply the resolved delay once
-	if delay > 0 {
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(delay):
-		}
-	}
+	// The jitter applies to the delay the rules resolved, base or rule.
+	delay = r.jittered(delay)
 
 	// Build the fields-only response. The downstream codec gear packs the
 	// bytes from the MTI metadata and the iso8583.field.N Data keys; the
@@ -315,7 +349,8 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 	}
 
 	resp := &fluxmsg.FluxMsg{
-		FluxID: fluxID,
+		FluxID:    fluxID,
+		RefFluxID: req.FluxID,
 		Metadata: map[string]string{
 			"iso8583.mti":        respMTI,
 			"iso8583.mti_class":  respMTI[:2],
@@ -354,7 +389,7 @@ func (r *Responder) ProcessRequest(ctx context.Context, req *fluxmsg.FluxMsg) (*
 		}
 	}
 
-	return resp, nil
+	return resp, delay, nil
 }
 
 // echoValidFields copies request fields that are valid in the response MTI.
@@ -466,6 +501,9 @@ func (s *requestSubject) MTI() string {
 }
 
 func (s *requestSubject) Field(de int, subs []string) (string, bool) {
+	if len(subs) > 0 {
+		return s.part(de, subs)
+	}
 	key := fmt.Sprintf("iso8583.field.%d", de)
 	if val, ok := getField(s.req, key); ok {
 		if str, ok := asString(val); ok {
@@ -477,6 +515,30 @@ func (s *requestSubject) Field(de int, subs []string) (string, bool) {
 		if val, ok := getField(s.req, alias); ok {
 			if str, ok := asString(val); ok {
 				return str, true
+			}
+		}
+	}
+	return "", false
+}
+
+// part reads one part of a field, such as field(3.1). It never answers with
+// the whole field: a rule on a part that compared the whole value would load
+// clean and never match. The decoding codec stores a part under its alias
+// when the spec gives it one; a message built by hand may carry the part
+// under iso8583.field.<de>.<part>.
+func (s *requestSubject) part(de int, subs []string) (string, bool) {
+	key := fmt.Sprintf("iso8583.field.%d.%s", de, strings.Join(subs, "."))
+	if val, ok := getField(s.req, key); ok {
+		if str, ok := asString(val); ok {
+			return str, true
+		}
+	}
+	if len(subs) == 1 && s.meta != nil {
+		if alias, ok := s.meta.SubAliases[de][subs[0]]; ok && alias != "" {
+			if val, ok := getField(s.req, alias); ok {
+				if str, ok := asString(val); ok {
+					return str, true
+				}
 			}
 		}
 	}

@@ -18,10 +18,12 @@ Suite Setup       Initialize Load Run Suite    ${CURDIR}
 Suite Teardown    Teardown Simulator Suite
 
 *** Variables ***
-${MIXER_PORT}     18080
+# Every port below is moved by FLUXRIG_TEST_PORT_OFFSET (the engine's lib/ports.py).
+${PORT_OFFSET}    %{FLUXRIG_TEST_PORT_OFFSET=0}
+${MIXER_PORT}     ${{ str(18080 + int($PORT_OFFSET)) }}
 ${RUN_ID}         robot-run-1
 ${RUN_SUBJECT}    flux.record.test.sim-node-01.robot-run-1
-${API}            http://127.0.0.1:18080/api/v1
+${API}            http://127.0.0.1:${MIXER_PORT}/api/v1
 
 *** Test Cases ***
 A Load Run Seals Its Evidence With The Counts Of Every Target

@@ -9,6 +9,9 @@
 
 [snake]
   port = 4222
+  # The Mixer's own client joins its own server. Without url it joins
+  # nats://localhost:4222, which is not this server once the port offset moves it.
+  url = "nats://localhost:4222"
 
 [store]
   dir = "./data"

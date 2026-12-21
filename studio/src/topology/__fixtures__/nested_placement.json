@@ -1,0 +1,1703 @@
+{
+  "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+  "unique-id": "scenario-payment-switch-two-regions",
+  "name": "payment_switch_two_regions",
+  "description": "The topology of the fluxrig scenario payment_switch_two_regions, generated from the scenario file.",
+  "metadata": {
+    "fluxrig": {
+      "scenario": "payment_switch_two_regions",
+      "version": "1.0.0"
+    }
+  },
+  "nodes": [
+    {
+      "unique-id": "mixer",
+      "node-type": "system",
+      "name": "Mixer",
+      "description": "The control plane: enrollment, scenario deployment and telemetry. Each Rack connects outbound to its embedded bus.",
+      "metadata": {
+        "fluxrig": {
+          "kind": "mixer"
+        }
+      }
+    },
+    {
+      "unique-id": "zone-region-east",
+      "node-type": "network",
+      "name": "region: east",
+      "description": "A zone that groups Racks by their placement labels.",
+      "metadata": {
+        "fluxrig": {
+          "kind": "zone"
+        }
+      }
+    },
+    {
+      "unique-id": "zone-region-east-zone-east-a",
+      "node-type": "network",
+      "name": "zone: east-a",
+      "description": "A zone that groups Racks by their placement labels.",
+      "metadata": {
+        "fluxrig": {
+          "kind": "zone"
+        }
+      }
+    },
+    {
+      "unique-id": "zone-region-west",
+      "node-type": "network",
+      "name": "region: west",
+      "description": "A zone that groups Racks by their placement labels.",
+      "metadata": {
+        "fluxrig": {
+          "kind": "zone"
+        }
+      }
+    },
+    {
+      "unique-id": "zone-region-west-zone-west-a",
+      "node-type": "network",
+      "name": "zone: west-a",
+      "description": "A zone that groups Racks by their placement labels.",
+      "metadata": {
+        "fluxrig": {
+          "kind": "zone"
+        }
+      }
+    },
+    {
+      "unique-id": "rack-east",
+      "node-type": "system",
+      "name": "rack-east",
+      "description": "Rack",
+      "metadata": {
+        "fluxrig": {
+          "kind": "rack",
+          "labels": {
+            "region": "east",
+            "zone": "east-a"
+          },
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "rack-west",
+      "node-type": "system",
+      "name": "rack-west",
+      "description": "Rack",
+      "metadata": {
+        "fluxrig": {
+          "kind": "rack",
+          "labels": {
+            "region": "west",
+            "zone": "west-a"
+          },
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "terminals-east",
+      "node-type": "service",
+      "name": "terminals-east",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "terminals-east",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Terminals",
+            "zone": "east-a"
+          },
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-east",
+      "node-type": "service",
+      "name": "decode-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "conductor-east",
+      "node-type": "service",
+      "name": "conductor-east",
+      "description": "A gear of type conductor.",
+      "metadata": {
+        "fluxrig": {
+          "category": "logic",
+          "docs": "https://fluxrig.org/docs/reference/gears/conductor",
+          "gear": "conductor-east",
+          "gear_type": "conductor",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-scheme-a-east",
+      "node-type": "service",
+      "name": "encode-scheme-a-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-scheme-a-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "uplink-scheme-a-east",
+      "node-type": "service",
+      "name": "uplink-scheme-a-east",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "uplink-scheme-a-east",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Scheme A",
+            "region": "east"
+          },
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-scheme-a2-east",
+      "node-type": "service",
+      "name": "encode-scheme-a2-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-scheme-a2-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "uplink-scheme-a2-east",
+      "node-type": "service",
+      "name": "uplink-scheme-a2-east",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "uplink-scheme-a2-east",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Scheme A, second endpoint",
+            "region": "east"
+          },
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-scheme-b-east",
+      "node-type": "service",
+      "name": "encode-scheme-b-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-scheme-b-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "uplink-scheme-b-east",
+      "node-type": "service",
+      "name": "uplink-scheme-b-east",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "uplink-scheme-b-east",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Scheme B",
+            "region": "east"
+          },
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-scheme-a-east",
+      "node-type": "service",
+      "name": "decode-scheme-a-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-scheme-a-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-scheme-b-east",
+      "node-type": "service",
+      "name": "decode-scheme-b-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-scheme-b-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-replies-east",
+      "node-type": "service",
+      "name": "encode-replies-east",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-replies-east",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "decline-builder-east",
+      "node-type": "service",
+      "name": "decline-builder-east",
+      "description": "A gear of type bento.",
+      "metadata": {
+        "fluxrig": {
+          "category": "logic",
+          "docs": "https://fluxrig.org/docs/reference/gears/bento",
+          "gear": "decline-builder-east",
+          "gear_type": "bento",
+          "kind": "gear",
+          "rack": "rack-east"
+        }
+      }
+    },
+    {
+      "unique-id": "terminals-west",
+      "node-type": "service",
+      "name": "terminals-west",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "terminals-west",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Terminals",
+            "zone": "west-a"
+          },
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-west",
+      "node-type": "service",
+      "name": "decode-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "conductor-west",
+      "node-type": "service",
+      "name": "conductor-west",
+      "description": "A gear of type conductor.",
+      "metadata": {
+        "fluxrig": {
+          "category": "logic",
+          "docs": "https://fluxrig.org/docs/reference/gears/conductor",
+          "gear": "conductor-west",
+          "gear_type": "conductor",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-scheme-a-west",
+      "node-type": "service",
+      "name": "encode-scheme-a-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-scheme-a-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "uplink-scheme-a-west",
+      "node-type": "service",
+      "name": "uplink-scheme-a-west",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "uplink-scheme-a-west",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Scheme A",
+            "region": "west"
+          },
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-scheme-b-west",
+      "node-type": "service",
+      "name": "encode-scheme-b-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-scheme-b-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "uplink-scheme-b-west",
+      "node-type": "service",
+      "name": "uplink-scheme-b-west",
+      "description": "A gear of type io_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "io",
+          "docs": "https://fluxrig.org/docs/reference/gears/io_iso8583",
+          "gear": "uplink-scheme-b-west",
+          "gear_type": "io_iso8583",
+          "io": true,
+          "kind": "gear",
+          "labels": {
+            "name": "Scheme B",
+            "region": "west"
+          },
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-scheme-a-west",
+      "node-type": "service",
+      "name": "decode-scheme-a-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-scheme-a-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "decode-scheme-b-west",
+      "node-type": "service",
+      "name": "decode-scheme-b-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "decode-scheme-b-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "encode-replies-west",
+      "node-type": "service",
+      "name": "encode-replies-west",
+      "description": "A gear of type codec_iso8583.",
+      "metadata": {
+        "fluxrig": {
+          "category": "codec",
+          "docs": "https://fluxrig.org/docs/reference/gears/codec-iso8583",
+          "gear": "encode-replies-west",
+          "gear_type": "codec_iso8583",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "decline-builder-west",
+      "node-type": "service",
+      "name": "decline-builder-west",
+      "description": "A gear of type bento.",
+      "metadata": {
+        "fluxrig": {
+          "category": "logic",
+          "docs": "https://fluxrig.org/docs/reference/gears/bento",
+          "gear": "decline-builder-west",
+          "gear_type": "bento",
+          "kind": "gear",
+          "rack": "rack-west"
+        }
+      }
+    },
+    {
+      "unique-id": "external-terminals-east",
+      "node-type": "actor",
+      "name": "Terminals",
+      "description": "Dials terminals-east and waits for the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "terminals-east",
+          "inbound": true,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-uplink-scheme-a-east",
+      "node-type": "actor",
+      "name": "Scheme A",
+      "description": "uplink-scheme-a-east dials it and reads the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a-east",
+          "inbound": false,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-uplink-scheme-a2-east",
+      "node-type": "actor",
+      "name": "Scheme A, second endpoint",
+      "description": "uplink-scheme-a2-east dials it and reads the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a2-east",
+          "inbound": false,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-uplink-scheme-b-east",
+      "node-type": "actor",
+      "name": "Scheme B",
+      "description": "uplink-scheme-b-east dials it and reads the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-b-east",
+          "inbound": false,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-terminals-west",
+      "node-type": "actor",
+      "name": "Terminals",
+      "description": "Dials terminals-west and waits for the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "terminals-west",
+          "inbound": true,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-uplink-scheme-a-west",
+      "node-type": "actor",
+      "name": "Scheme A",
+      "description": "uplink-scheme-a-west dials it and reads the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a-west",
+          "inbound": false,
+          "kind": "external"
+        }
+      }
+    },
+    {
+      "unique-id": "external-uplink-scheme-b-west",
+      "node-type": "actor",
+      "name": "Scheme B",
+      "description": "uplink-scheme-b-west dials it and reads the reply on the same socket",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-b-west",
+          "inbound": false,
+          "kind": "external"
+        }
+      }
+    }
+  ],
+  "relationships": [
+    {
+      "unique-id": "socket-terminals-east",
+      "description": "socket :8583",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "external-terminals-east"
+          },
+          "destination": {
+            "node": "terminals-east"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "terminals-east",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-uplink-scheme-a-east",
+      "description": "socket scheme-a.east.example:9001",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a-east"
+          },
+          "destination": {
+            "node": "external-uplink-scheme-a-east"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a-east",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-uplink-scheme-a2-east",
+      "description": "socket scheme-a-2.east.example:9001",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a2-east"
+          },
+          "destination": {
+            "node": "external-uplink-scheme-a2-east"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a2-east",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-uplink-scheme-b-east",
+      "description": "socket scheme-b.east.example:9002",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-b-east"
+          },
+          "destination": {
+            "node": "external-uplink-scheme-b-east"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-b-east",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-terminals-west",
+      "description": "socket :8583",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "external-terminals-west"
+          },
+          "destination": {
+            "node": "terminals-west"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "terminals-west",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-uplink-scheme-a-west",
+      "description": "socket scheme-a.west.example:9001",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a-west"
+          },
+          "destination": {
+            "node": "external-uplink-scheme-a-west"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-a-west",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "socket-uplink-scheme-b-west",
+      "description": "socket scheme-b.west.example:9002",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-b-west"
+          },
+          "destination": {
+            "node": "external-uplink-scheme-b-west"
+          }
+        }
+      },
+      "protocol": "TCP",
+      "metadata": {
+        "fluxrig": {
+          "gear": "uplink-scheme-b-west",
+          "kind": "socket"
+        }
+      }
+    },
+    {
+      "unique-id": "compose-zone-region-east",
+      "relationship-type": {
+        "composed-of": {
+          "container": "zone-region-east",
+          "nodes": [
+            "zone-region-east-zone-east-a",
+            "external-uplink-scheme-a-east",
+            "external-uplink-scheme-a2-east",
+            "external-uplink-scheme-b-east"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "compose-zone-region-east-zone-east-a",
+      "relationship-type": {
+        "composed-of": {
+          "container": "zone-region-east-zone-east-a",
+          "nodes": [
+            "external-terminals-east",
+            "rack-east",
+            "mixer"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "compose-zone-region-west",
+      "relationship-type": {
+        "composed-of": {
+          "container": "zone-region-west",
+          "nodes": [
+            "zone-region-west-zone-west-a",
+            "external-uplink-scheme-a-west",
+            "external-uplink-scheme-b-west"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "compose-zone-region-west-zone-west-a",
+      "relationship-type": {
+        "composed-of": {
+          "container": "zone-region-west-zone-west-a",
+          "nodes": [
+            "external-terminals-west",
+            "rack-west"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "deploy-rack-east",
+      "relationship-type": {
+        "deployed-in": {
+          "container": "rack-east",
+          "nodes": [
+            "terminals-east",
+            "decode-east",
+            "conductor-east",
+            "encode-scheme-a-east",
+            "uplink-scheme-a-east",
+            "encode-scheme-a2-east",
+            "uplink-scheme-a2-east",
+            "encode-scheme-b-east",
+            "uplink-scheme-b-east",
+            "decode-scheme-a-east",
+            "decode-scheme-b-east",
+            "encode-replies-east",
+            "decline-builder-east"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "deploy-rack-west",
+      "relationship-type": {
+        "deployed-in": {
+          "container": "rack-west",
+          "nodes": [
+            "terminals-west",
+            "decode-west",
+            "conductor-west",
+            "encode-scheme-a-west",
+            "uplink-scheme-a-west",
+            "encode-scheme-b-west",
+            "uplink-scheme-b-west",
+            "decode-scheme-a-west",
+            "decode-scheme-b-west",
+            "encode-replies-west",
+            "decline-builder-west"
+          ]
+        }
+      }
+    },
+    {
+      "unique-id": "wire-terminals-east-decode-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "terminals-east"
+          },
+          "destination": {
+            "node": "decode-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "terminals-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-east-conductor-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-east"
+          },
+          "destination": {
+            "node": "conductor-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-encode-scheme-a-east",
+      "description": "out_scheme_a -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "encode-scheme-a-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_scheme_a",
+          "kind": "wire",
+          "to": "encode-scheme-a-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-scheme-a-east-uplink-scheme-a-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-scheme-a-east"
+          },
+          "destination": {
+            "node": "uplink-scheme-a-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-scheme-a-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "uplink-scheme-a-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-encode-scheme-a2-east",
+      "description": "out_scheme_a2 -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "encode-scheme-a2-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_scheme_a2",
+          "kind": "wire",
+          "to": "encode-scheme-a2-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-scheme-a2-east-uplink-scheme-a2-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-scheme-a2-east"
+          },
+          "destination": {
+            "node": "uplink-scheme-a2-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-scheme-a2-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "uplink-scheme-a2-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-encode-scheme-b-east",
+      "description": "out_scheme_b -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "encode-scheme-b-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_scheme_b",
+          "kind": "wire",
+          "to": "encode-scheme-b-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-scheme-b-east-uplink-scheme-b-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-scheme-b-east"
+          },
+          "destination": {
+            "node": "uplink-scheme-b-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-scheme-b-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "uplink-scheme-b-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-uplink-scheme-a-east-decode-scheme-a-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a-east"
+          },
+          "destination": {
+            "node": "decode-scheme-a-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "uplink-scheme-a-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-scheme-a-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-uplink-scheme-a2-east-decode-scheme-a-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a2-east"
+          },
+          "destination": {
+            "node": "decode-scheme-a-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "uplink-scheme-a2-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-scheme-a-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-scheme-a-east-conductor-east",
+      "description": "out -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-scheme-a-east"
+          },
+          "destination": {
+            "node": "conductor-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-scheme-a-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-east",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-uplink-scheme-b-east-decode-scheme-b-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-b-east"
+          },
+          "destination": {
+            "node": "decode-scheme-b-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "uplink-scheme-b-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-scheme-b-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-scheme-b-east-conductor-east",
+      "description": "out -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-scheme-b-east"
+          },
+          "destination": {
+            "node": "conductor-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-scheme-b-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-east",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-encode-replies-east",
+      "description": "out_response -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "encode-replies-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_response",
+          "kind": "wire",
+          "to": "encode-replies-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-replies-east-terminals-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-replies-east"
+          },
+          "destination": {
+            "node": "terminals-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-replies-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "terminals-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-decline-builder-east",
+      "description": "error -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "decline-builder-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "error",
+          "kind": "wire",
+          "to": "decline-builder-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decline-builder-east-encode-replies-east",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decline-builder-east"
+          },
+          "destination": {
+            "node": "encode-replies-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decline-builder-east",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "encode-replies-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-terminals-west-decode-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "terminals-west"
+          },
+          "destination": {
+            "node": "decode-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "terminals-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-west-conductor-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-west"
+          },
+          "destination": {
+            "node": "conductor-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-encode-scheme-a-west",
+      "description": "out_scheme_a -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "encode-scheme-a-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "out_scheme_a",
+          "kind": "wire",
+          "to": "encode-scheme-a-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-scheme-a-west-uplink-scheme-a-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-scheme-a-west"
+          },
+          "destination": {
+            "node": "uplink-scheme-a-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-scheme-a-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "uplink-scheme-a-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-encode-scheme-b-west",
+      "description": "out_scheme_b -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "encode-scheme-b-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "out_scheme_b",
+          "kind": "wire",
+          "to": "encode-scheme-b-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-scheme-b-west-uplink-scheme-b-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-scheme-b-west"
+          },
+          "destination": {
+            "node": "uplink-scheme-b-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-scheme-b-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "uplink-scheme-b-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-uplink-scheme-a-west-decode-scheme-a-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-a-west"
+          },
+          "destination": {
+            "node": "decode-scheme-a-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "uplink-scheme-a-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-scheme-a-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-scheme-a-west-conductor-west",
+      "description": "out -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-scheme-a-west"
+          },
+          "destination": {
+            "node": "conductor-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-scheme-a-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-west",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-uplink-scheme-b-west-decode-scheme-b-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "uplink-scheme-b-west"
+          },
+          "destination": {
+            "node": "decode-scheme-b-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "uplink-scheme-b-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "decode-scheme-b-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decode-scheme-b-west-conductor-west",
+      "description": "out -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decode-scheme-b-west"
+          },
+          "destination": {
+            "node": "conductor-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decode-scheme-b-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "conductor-west",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-encode-replies-west",
+      "description": "out_response -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "encode-replies-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "out_response",
+          "kind": "wire",
+          "to": "encode-replies-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-encode-replies-west-terminals-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "encode-replies-west"
+          },
+          "destination": {
+            "node": "terminals-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "encode-replies-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "terminals-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-decline-builder-west",
+      "description": "error -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "decline-builder-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "error",
+          "kind": "wire",
+          "to": "decline-builder-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-decline-builder-west-encode-replies-west",
+      "description": "out -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "decline-builder-west"
+          },
+          "destination": {
+            "node": "encode-replies-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "decline-builder-west",
+          "from_port": "out",
+          "kind": "wire",
+          "to": "encode-replies-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-conductor-west",
+      "description": "out_west -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "conductor-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_west",
+          "kind": "wire",
+          "to": "conductor-west",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-conductor-east",
+      "description": "out_response_east -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "conductor-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "out_response_east",
+          "kind": "wire",
+          "to": "conductor-east",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-west-conductor-east-2",
+      "description": "out_east -> in",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-west"
+          },
+          "destination": {
+            "node": "conductor-east"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-west",
+          "from_port": "out_east",
+          "kind": "wire",
+          "to": "conductor-east",
+          "to_port": "in"
+        }
+      }
+    },
+    {
+      "unique-id": "wire-conductor-east-conductor-west-2",
+      "description": "out_response_west -> in_reply",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "conductor-east"
+          },
+          "destination": {
+            "node": "conductor-west"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "from": "conductor-east",
+          "from_port": "out_response_west",
+          "kind": "wire",
+          "to": "conductor-west",
+          "to_port": "in_reply"
+        }
+      }
+    },
+    {
+      "unique-id": "bus-rack-east",
+      "description": "The Rack connects outbound to the Mixer's bus",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "rack-east"
+          },
+          "destination": {
+            "node": "mixer"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "direction": "outbound",
+          "kind": "bus",
+          "transport": "NATS"
+        }
+      }
+    },
+    {
+      "unique-id": "bus-rack-west",
+      "description": "The Rack connects outbound to the Mixer's bus",
+      "relationship-type": {
+        "connects": {
+          "source": {
+            "node": "rack-west"
+          },
+          "destination": {
+            "node": "mixer"
+          }
+        }
+      },
+      "metadata": {
+        "fluxrig": {
+          "direction": "outbound",
+          "kind": "bus",
+          "transport": "NATS"
+        }
+      }
+    }
+  ]
+}

@@ -38,7 +38,7 @@ gears:
   - name: scheme
     type: sim_source
     config:
-      spec: iso8583-v87-ascii:v3.1.0
+      spec: iso8583-v87-ascii:v3.1.1
       seed: 20261204
       trigger: on_control
       rate:
@@ -68,7 +68,7 @@ gears:
   - name: issuer
     type: sim_responder
     config:
-      spec: iso8583-v87-ascii:v3.1.0
+      spec: iso8583-v87-ascii:v3.1.1
       trigger: on_load
       delay: 5ms
       default:

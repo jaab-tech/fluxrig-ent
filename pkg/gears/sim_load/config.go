@@ -24,6 +24,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/jaab-tech/fluxrig/pkg/runstats"
 )
 
 // Duration wraps time.Duration for JSON/duration-string unmarshalling.
@@ -62,7 +64,7 @@ type MixEntry struct {
 // template a sim_load plan references for each source target.
 type TestCase struct {
 	// Spec is the store reference of the protocol spec, e.g.
-	// iso8583-v87-ascii:v3.1.0. It is recorded with the run and not sent to
+	// iso8583-v87-ascii:v3.1.1. It is recorded with the run and not sent to
 	// the source, which generates from its own scenario configuration.
 	Spec string `json:"spec" mapstructure:"spec"`
 
@@ -222,6 +224,13 @@ const DefaultRecordSubject = "flux.record.test"
 // RecordSubjectNone turns publishing to the trail off.
 const RecordSubjectNone = "none"
 
+// ProgressNone turns the progress of a run off.
+const ProgressNone = "none"
+
+// DefaultProgressInterval is how often a target reports a run that goes on,
+// unless the configuration says otherwise.
+const DefaultProgressInterval = time.Second
+
 // Config is the configuration of a sim_load gear instance, read from
 // GearContext.Config() (map[string]any).
 type Config struct {
@@ -245,6 +254,13 @@ type Config struct {
 
 	// RecordTimeout bounds one publish of evidence to the trail.
 	RecordTimeout Duration `json:"record_timeout" mapstructure:"record_timeout"`
+
+	// ProgressInterval is how often the targets send the counts of a run that is
+	// still going, so Studio can follow it. The run is judged only by the
+	// reports that end it. ProgressNone turns it off.
+	ProgressInterval Duration `json:"progress_interval" mapstructure:"progress_interval"`
+	// progressOff is set when the configuration said "none".
+	progressOff bool
 
 	// Drain is how long a run waits, after its sources stop, for requests in
 	// transit to reach the observers and responders and for their replies to
@@ -277,6 +293,9 @@ func (c *Config) ApplyDefaults() {
 	if c.Drain == 0 {
 		c.Drain = Duration(time.Second)
 	}
+	if c.ProgressInterval == 0 && !c.progressOff {
+		c.ProgressInterval = Duration(DefaultProgressInterval)
+	}
 	if c.TestCases == nil {
 		c.TestCases = map[string]TestCase{}
 	}
@@ -298,6 +317,9 @@ func (c *Config) Validate() error {
 	}
 	if time.Duration(c.Drain) <= 0 {
 		return fmt.Errorf("drain must be positive")
+	}
+	if !c.progressOff && time.Duration(c.ProgressInterval) < runstats.MinProgressEvery {
+		return fmt.Errorf("progress_interval must be at least %s, or %q", runstats.MinProgressEvery, ProgressNone)
 	}
 	for name, tc := range c.TestCases {
 		if err := tc.Criteria.validate(name); err != nil {
@@ -342,17 +364,31 @@ func (c *Config) Validate() error {
 // testCaseFor returns the test case applicable to a target, falling back to
 // the active test case.
 func (c *Config) testCaseFor(t Target) TestCase {
+	return c.testCaseIn(t, c.ActiveTestCase)
+}
+
+// testCaseIn returns the test case applicable to a target in a run of the test
+// case named by name: the one the target names itself, else the run's.
+func (c *Config) testCaseIn(t Target, name string) TestCase {
 	if t.TestCaseRef != "" {
 		if tc, ok := c.TestCases[t.TestCaseRef]; ok {
 			return tc
 		}
 	}
-	if c.ActiveTestCase != "" {
-		if tc, ok := c.TestCases[c.ActiveTestCase]; ok {
+	if name != "" {
+		if tc, ok := c.TestCases[name]; ok {
 			return tc
 		}
 	}
 	return TestCase{}
+}
+
+// progressEvery is the interval of the interim reports, or zero when off.
+func (c *Config) progressEvery() time.Duration {
+	if c.progressOff {
+		return 0
+	}
+	return time.Duration(c.ProgressInterval)
 }
 
 // ParseConfig builds a Config from a GearContext config map.
@@ -361,14 +397,18 @@ func ParseConfig(raw map[string]any) (*Config, error) {
 	if v, ok := raw["run_id"]; ok {
 		c.RunID, _ = v.(string)
 	}
+	if v, ok := raw["progress_interval"].(string); ok && v == ProgressNone {
+		c.progressOff = true
+	}
 	for key, dst := range map[string]*Duration{
-		"duration":       &c.Duration,
-		"stats_timeout":  &c.StatsTimeout,
-		"record_timeout": &c.RecordTimeout,
-		"drain":          &c.Drain,
+		"progress_interval": &c.ProgressInterval,
+		"duration":          &c.Duration,
+		"stats_timeout":     &c.StatsTimeout,
+		"record_timeout":    &c.RecordTimeout,
+		"drain":             &c.Drain,
 	} {
 		v, ok := raw[key]
-		if !ok {
+		if !ok || (key == "progress_interval" && c.progressOff) {
 			continue
 		}
 		d, err := parseDuration(v)
@@ -616,12 +656,18 @@ type TargetReport struct {
 
 // AuditEvent is one audit-trail evidence record emitted by sim_load.
 type AuditEvent struct {
-	Type      string  `json:"type"` // "test.started" / "test.closing"
-	RunID     string  `json:"run_id"`
-	Timestamp int64   `json:"timestamp"`
-	Verdict   string  `json:"verdict,omitempty"`
-	Targets   int     `json:"targets,omitempty"`
-	Spec      string  `json:"spec,omitempty"`
-	RateTPS   float64 `json:"rate_tps,omitempty"`
-	Duration  string  `json:"duration,omitempty"`
+	Type      string `json:"type"` // "test.started" / "test.closing"
+	RunID     string `json:"run_id"`
+	Timestamp int64  `json:"timestamp"`
+	// TestCase is the test case the run ran. ScenarioURN and ScenarioHash name
+	// the scenario that was active when it started, as name:tag and as the hash
+	// of its bytes, when the Mixer said: a verdict names what produced it.
+	TestCase     string  `json:"test_case,omitempty"`
+	ScenarioURN  string  `json:"scenario_urn,omitempty"`
+	ScenarioHash string  `json:"scenario_hash,omitempty"`
+	Verdict      string  `json:"verdict,omitempty"`
+	Targets      int     `json:"targets,omitempty"`
+	Spec         string  `json:"spec,omitempty"`
+	RateTPS      float64 `json:"rate_tps,omitempty"`
+	Duration     string  `json:"duration,omitempty"`
 }

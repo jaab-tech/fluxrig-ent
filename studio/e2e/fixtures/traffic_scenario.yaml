@@ -1,0 +1,86 @@
+meta:
+  name: studio_traffic
+  version: "1.0.0"
+  description: "Traffic for the traffic view: generated requests and their replies cross a decoder on each side of one Rack"
+
+racks:
+  - name: traffic-node-01
+
+gears:
+  # Requests at a low, steady rate from the moment the scenario loads. Each one
+  # carries its own STAN, so the Rack can pair every reply with its request by
+  # the spec's correlate_on (STAN and terminal).
+  - name: scheme
+    type: sim_source
+    deploy: traffic-node-01
+    config:
+      spec: iso8583-v87-ascii:v3.1.1
+      seed: 20261215
+      trigger: on_load
+      rate:
+        shape: constant
+        tps: 5
+      mix:
+        - { use: "0100", weight: 100 }
+      set:
+        pan: "4111111111111111"
+        terminal_id: "TERM0001"
+        "11": "$STAN"
+
+  # Each side goes to bytes and back, as it would over a socket, so the decoders
+  # see a raw frame.
+  - name: encode-request
+    type: codec_iso8583
+    deploy: traffic-node-01
+    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "encode" }
+  - name: decode-request
+    type: codec_iso8583
+    deploy: traffic-node-01
+    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "decode" }
+
+  - name: issuer
+    type: sim_responder
+    deploy: traffic-node-01
+    config:
+      spec: iso8583-v87-ascii:v3.1.1
+      trigger: on_load
+      delay: 5ms
+      default:
+        39: "00"
+        38: "$AUTH"
+
+  - name: encode-reply
+    type: codec_iso8583
+    deploy: traffic-node-01
+    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "encode" }
+  - name: decode-reply
+    type: codec_iso8583
+    deploy: traffic-node-01
+    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "decode" }
+
+  # The replies end here.
+  - name: sink
+    type: observer
+    deploy: traffic-node-01
+    config:
+      correlation_key: ["iso8583.field.41", "iso8583.field.11"]
+      code_field: "iso8583.field.39"
+      protocol: "iso8583"
+      ttl: "5s"
+      terminate_reply: true
+
+wires:
+  - from: scheme.out
+    to: encode-request.in
+  - from: encode-request.out
+    to: decode-request.in
+  - from: decode-request.out
+    to: sink.in
+  - from: sink.out
+    to: issuer.in
+  - from: issuer.out
+    to: encode-reply.in
+  - from: encode-reply.out
+    to: decode-reply.in
+  - from: decode-reply.out
+    to: sink.in_reply

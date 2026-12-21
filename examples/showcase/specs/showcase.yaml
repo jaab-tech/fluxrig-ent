@@ -1,0 +1,232 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+#
+# The ISO 8583 dialect of the fluxrig showcase: Bitcoin settlement.
+#
+# Each new transaction of the public Bitcoin network is a settlement
+# instruction of a payment switch, priced in US dollars. The switch applies a
+# single-payment limit: a payment up to the limit is approved, a payment above
+# it is declined. This spec is the meaning of each message and each field:
+# fluxrig Studio reads it to explain the traffic, and the codec reads it to
+# encode, decode and mask. The account number is synthetic.
+#
+# The wire layer is not restated: `wire.source` names the ISO 8583:1987 ASCII
+# vocabulary of moov-io/iso8583, and `wire.fields` lists only the differences.
+# The rest of the document is the semantic layer.
+#
+# History: 1.0.0 named the fields and their aliases only. 1.1.0 gave every
+# field a name and a meaning, and told a parametric weather payout from the
+# alerts of the US National Weather Service. 2.0.0 tells a new story with a
+# source that never goes quiet: Bitcoin transactions. DE 48 now carries the
+# facts of the transaction, and the decision follows a limit on DE 4.
+
+spec:
+  id: "showcase"
+  name: "fluxrig showcase: Bitcoin settlement"
+  version: "2.0.0"
+  protocol: iso8583
+
+  wire:
+    source: "moov:spec87ascii"
+    fields:
+      0: { padding: { type: Left, pad: "0" } }
+      1: { length: 8 }
+      3:
+        padding: { type: Left, pad: "0" }
+        subfields:
+          layout: positional
+          parts:
+            - { from: 1, to: 2 }
+            - { from: 3, to: 4 }
+            - { from: 5, to: 6 }
+      4: { padding: { type: Left, pad: "0" } }
+      7: { padding: { type: Left, pad: "0" } }
+      11: { padding: { type: Left, pad: "0" } }
+      41: { padding: { type: Left, pad: "0" } }
+      43: { padding: { type: Right, pad: " " } }
+      48:
+        subfields:
+          layout: positional
+          parts:
+            - { from: 1, to: 1 }
+            - { from: 2, to: 6 }
+            - { from: 7, to: 22 }
+            - { from: 23, to: 29 }
+            - { from: 30, to: 45 }
+      49: { padding: { type: Left, pad: "0" } }
+
+  messages:
+    catalog:
+      "0200":
+        name: "Settlement instruction"
+        flow: request
+        pairs_with: "0210"
+        class: business
+        response_timeout: 30s
+        meaning: "The switch asks to settle one new Bitcoin transaction, priced in US dollars."
+      "0210":
+        name: "Settlement decision"
+        flow: response
+        pairs_with: "0200"
+        class: business
+        meaning: "The answer to a settlement instruction: approved with an authorization code, or declined because the amount is above the single-payment limit."
+    correlate_on: [stan, terminal_id]
+
+  enums:
+    transaction_type:
+      closed: true
+      values:
+        "40":
+          name: "Transfer"
+          meaning: "A transfer between accounts. In ISO 8583 the transaction types from 40 to 49 are transfers."
+    account_type:
+      closed: true
+      values:
+        "00":
+          name: "Default account"
+          meaning: "The account on file. The showcase does not name one."
+    fee_band:
+      closed: true
+      values:
+        "P": { name: "Priority", meaning: "A fee rate of 5 satoshis per virtual byte or more. Miners usually take it into one of the next blocks." }
+        "S": { name: "Standard", meaning: "A fee rate from 2 to less than 5 satoshis per virtual byte." }
+        "E": { name: "Economy", meaning: "A fee rate from 1 to less than 2 satoshis per virtual byte." }
+        "B": { name: "Below 1", meaning: "A fee rate under 1 satoshi per virtual byte. Some nodes do not relay it." }
+    currency_iso4217:
+      values:
+        "840": { name: "US dollar", meaning: "Two decimals: an amount of 1000000 is 10,000.00 US dollars." }
+    response_code:
+      closed: true
+      values:
+        "00":
+          name: "Approved"
+          category: approved
+          meaning: "The amount is within the single-payment limit of 10,000.00 US dollars. DE 38 carries the authorization code."
+        "61":
+          name: "Exceeds withdrawal amount limit"
+          category: declined
+          meaning: "The amount in DE 4 is above the single-payment limit of 10,000.00 US dollars. Nothing is settled."
+
+  fields:
+    2:
+      name: "Primary account number"
+      alias: "card.pan"
+      meaning: "The customer account at the switch that the settlement is charged to."
+      note: "Synthetic: 4111111111111111 is a test number that passes the Luhn check and belongs to no account. The spec still marks it as a PAN, so a tap that is not clear masks it."
+      sensitivity: pan
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo, note: "The decision names the same account as the instruction." }
+    3:
+      name: "Processing code"
+      alias: "proc_code"
+      meaning: "What the message does with which accounts. Three parts of two digits."
+      subfields:
+        layout: positional
+        parts:
+          - name: "Transaction type"
+            alias: "txn_type"
+            meaning: "The kind of transaction."
+            values_ref: transaction_type
+          - name: "Account type, from"
+            meaning: "The account that the money leaves."
+            values_ref: account_type
+          - name: "Account type, to"
+            meaning: "The account that receives the money."
+            values_ref: account_type
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo }
+    4:
+      name: "Amount, transaction"
+      alias: "amount"
+      meaning: "The value of the Bitcoin transaction in minor units of the currency in DE 49, at the price in DE 48."
+      note: "Minor units: 1000000 is 10,000.00 US dollars. The value in satoshis (DE 48, part 3) times the price in US dollars per bitcoin (DE 48, part 4), divided by 100,000,000. The responder compares this amount with the limit."
+      format: { kind: amount, currency_field: 49 }
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo, note: "The decision approves or declines the whole amount, so it echoes it." }
+    7:
+      name: "Transmission date and time"
+      alias: "txn_datetime"
+      meaning: "When the switch saw the transaction in the mempool, in UTC."
+      note: "The mempool is the set of transactions that nodes have received and that no block holds yet."
+      format: { kind: datetime, layout: "MMDDhhmmss", tz: utc }
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo }
+    11:
+      name: "System trace audit number"
+      alias: "stan"
+      meaning: "A number that identifies one instruction of this switch. With DE 41 it pairs a decision with its instruction."
+      note: "A counter from 1 to 999999 in the scenario, so each transaction gets a different number. It starts at 1 again when the Rack restarts."
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo, note: "The decision carries the number of its instruction. The Rack pairs the two by DE 11 and DE 41." }
+    38:
+      name: "Authorization identification response"
+      alias: "auth_code"
+      meaning: "The code that approves the settlement. A declined settlement carries none."
+      messages:
+        - { mti: "0210", when: "field(39) == '00'", usage: mandatory, response_value: new, note: "Made by the responder for each approval." }
+        - { mti: "0210", when: "field(39) != '00'", usage: forbidden, note: "A declined settlement has nothing to approve." }
+        - { mti: "0200", usage: forbidden, note: "An instruction asks; only the decision approves." }
+    39:
+      name: "Response code"
+      alias: "resp_code"
+      meaning: "The decision on the settlement."
+      values_ref: "response_code"
+      messages:
+        - { mti: "0210", usage: mandatory, response_value: new }
+        - { mti: "0200", usage: forbidden, note: "An instruction states what to settle, not how it was decided." }
+    41:
+      name: "Card acceptor terminal identification"
+      alias: "terminal_id"
+      meaning: "The payment switch that sends the instructions."
+      note: "Fixed: SHOW0001. The showcase has one switch."
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo }
+    43:
+      name: "Card acceptor name and location"
+      alias: "card_acceptor"
+      meaning: "Where the transaction was seen: the public Bitcoin network, read through the public API of mempool.space."
+      note: "Fixed. It names the source of the data in every message."
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo }
+    48:
+      name: "Transaction facts"
+      alias: "facts"
+      meaning: "The facts of the Bitcoin transaction: its fee band, its fee rate, its value, the price used for DE 4, and its reference on the network."
+      note: "A private data element of this dialect. A reader can find the transaction on any Bitcoin explorer by the reference in part 5."
+      subfields:
+        layout: positional
+        parts:
+          - name: "Fee band"
+            alias: "fee_band"
+            meaning: "How the fee rate of part 2 compares with the usual bands of the fee market."
+            values_ref: fee_band
+          - name: "Fee rate"
+            alias: "fee_rate"
+            meaning: "The fee of the transaction per virtual byte of its size, in tenths of a satoshi. 00025 is 2.5 satoshis per virtual byte."
+          - name: "Value"
+            alias: "value_sats"
+            meaning: "The total of the outputs of the transaction, in satoshis. One bitcoin is 100,000,000 satoshis."
+          - name: "Price"
+            alias: "price_usd"
+            meaning: "The price of one bitcoin in whole US dollars that mempool.space published when the switch made the instruction."
+          - name: "Transaction reference"
+            alias: "tx_ref"
+            meaning: "The first 16 hexadecimal digits of the transaction identifier (txid)."
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo, note: "The decision carries the facts it was made on." }
+    49:
+      name: "Currency code, transaction"
+      alias: "currency"
+      meaning: "The currency of DE 4."
+      values_ref: "currency_iso4217"
+      messages:
+        - { mti: "0200", usage: mandatory }
+        - { mti: "0210", usage: mandatory, response_value: echo }

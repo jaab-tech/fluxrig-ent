@@ -60,7 +60,7 @@ func TestEvidenceIsPublishedOnTheRunSubject(t *testing.T) {
 	b := &capBus{}
 	g.ctx = &busCtx{GearContext: sdk.NewMockGearContext(nil), b: b}
 
-	g.emitStartedEvent()
+	g.emitStartedEvent(newRun(g.cfg.RunID, g.cfg.Targets))
 	r := newRun("run-1", g.cfg.Targets)
 	g.current = r
 	g.finishRun(r)
@@ -84,7 +84,7 @@ func TestRecordSubjectNonePublishesNothing(t *testing.T) {
 	b := &capBus{}
 	g.ctx = &busCtx{GearContext: sdk.NewMockGearContext(nil), b: b}
 
-	g.emitStartedEvent()
+	g.emitStartedEvent(newRun(g.cfg.RunID, g.cfg.Targets))
 
 	require.Empty(t, b.subjects)
 }
@@ -125,7 +125,7 @@ func TestNoRackNameNoEvidence(t *testing.T) {
 	b := &capBus{}
 	g.ctx = &busCtx{GearContext: sdk.NewMockGearContext(nil), b: b}
 
-	g.emitStartedEvent()
+	g.emitStartedEvent(newRun(g.cfg.RunID, g.cfg.Targets))
 
 	require.Empty(t, b.subjects)
 }

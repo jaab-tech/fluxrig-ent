@@ -41,7 +41,7 @@ func TestParseConfig(t *testing.T) {
 		},
 		"test_cases": map[string]any{
 			"tc-1": map[string]any{
-				"spec":     "iso8583-v87-ascii:v3.1.0",
+				"spec":     "iso8583-v87-ascii:v3.1.1",
 				"seed":     42,
 				"rate_tps": 100.0,
 				"mix": []any{
@@ -68,7 +68,7 @@ func TestParseConfig(t *testing.T) {
 	require.Equal(t, "responder", c.Targets[1].Kind)
 
 	tc := c.TestCases["tc-1"]
-	require.Equal(t, "iso8583-v87-ascii:v3.1.0", tc.Spec)
+	require.Equal(t, "iso8583-v87-ascii:v3.1.1", tc.Spec)
 	require.Equal(t, int64(42), tc.Seed)
 	require.Equal(t, 100.0, tc.RateTPS)
 	require.Len(t, tc.Mix, 2)

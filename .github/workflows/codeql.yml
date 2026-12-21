@@ -1,0 +1,64 @@
+# Copyright (c) 2026 JAAB Tech SAS, Uruguay
+# SPDX-License-Identifier: BSL-1.1
+
+name: CodeQL
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches: ['main']
+  schedule:
+    - cron: '41 5 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    # Code scanning is free for a public repository only, so this job runs in
+    # the public repository and on a GitHub-hosted runner, as its CI does. The
+    # self-hosted runner serves only the private repositories.
+    if: github.repository == 'jaab-tech/fluxrig-ent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The public go.mod has no replace directive: the build uses the
+          # published engine module, so no checkout of the engine is needed.
+          - language: go
+            build-mode: manual
+          # Studio sources. The committed build in pkg/studio/web is
+          # minified output and is not analysed.
+          - language: javascript-typescript
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        if: matrix.language == 'go'
+        with:
+          go-version-file: go.mod
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config: |
+            paths-ignore:
+              - pkg/studio/web
+              - studio/src/vendor
+              - studio/third_party
+      # Manual, so that the analysed build is exactly `go build ./...`.
+      - name: Build
+        if: matrix.language == 'go'
+        run: go build ./...
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}

@@ -1,0 +1,24 @@
+# A scenario with one load driver, for the end-to-end test of the test case editor.
+meta:
+  name: e2e_load_edit
+  version: "1.0.0"
+
+racks:
+  - name: rack-east
+
+gears:
+  - name: driver
+    type: sim_load
+    deploy: rack-east
+    config:
+      run_id: "e2e-run"
+      duration: "6s"
+      active_test_case: smoke
+      test_cases:
+        smoke:                # the short one
+          rate_tps: 50
+          criteria:
+            max_error_rate: 0.01
+            allowed_codes: ["00"]
+      targets:
+        - { name: source, gear_name: source, rack: rack-east, kind: source }
