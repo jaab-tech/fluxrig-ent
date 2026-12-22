@@ -12,6 +12,11 @@
 package main
 
 import (
+	"context"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -48,4 +53,45 @@ func TestTheOptionsAreChecked(t *testing.T) {
 	t.Setenv("FLUXRIG_API_TOKEN", "")
 	_, err = parse(nil)
 	require.Error(t, err, "the token comes from the environment")
+}
+
+// A Mixer that marks its session cookie Secure gets it back over http, where
+// it sent it from: the standard jar alone drops it for an address that is not
+// a loopback.
+func TestASecureSessionCookieGoesBackOverHTTP(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			http.SetCookie(w, &http.Cookie{Name: "fluxrig_session", Value: "s1", Path: "/", HttpOnly: true, Secure: true})
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if c, err := r.Cookie("fluxrig_session"); err != nil || c.Value != "s1" {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	// The jar sends a Secure cookie to a loopback address over http, as a
+	// browser does. A Mixer reached by its name in a container network is no
+	// loopback, so the client dials the test server under such a name.
+	base := "http://mixer.internal"
+	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, network, srv.Listener.Addr().String())
+	}
+	status := func(jar http.CookieJar) int {
+		client := &http.Client{Jar: jar, Transport: &http.Transport{DialContext: dial}}
+		resp, err := client.Post(base+"/api/v1/session", "application/json", nil)
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		resp, err = client.Get(base + "/api/v1/racks")
+		require.NoError(t, err)
+		_ = resp.Body.Close()
+		return resp.StatusCode
+	}
+	std, _ := cookiejar.New(nil)
+	require.Equal(t, http.StatusUnauthorized, status(std), "the standard jar keeps the Secure cookie off http")
+	ours, _ := cookiejar.New(nil)
+	require.Equal(t, http.StatusOK, status(httpJar{ours}))
 }
