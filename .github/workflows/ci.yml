@@ -78,16 +78,25 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: fluxrig-ent
-      # A dev line names the engine checked out beside it in go.mod; a
-      # published tree has no replace directive and needs no checkout. The
-      # engine's private repository is named as this one, without "-ent", and
-      # its default branch is the one the dev line builds against.
+      # A dev line names the engine checked out beside it in go.mod: the job
+      # checks out the engine's private repository, named as this one without
+      # "-ent", at its default branch, the one the dev line builds against. A
+      # published tree builds against the published engine module, and some
+      # tests read the engine's example files: the job checks out the public
+      # engine at the version go.mod requires, beside it.
       - name: Where the engine comes from
         id: engine
         run: |
+          echo "repository=${GITHUB_REPOSITORY/fluxrig-ent/fluxrig}" >> "$GITHUB_OUTPUT"
           if grep -qE '^replace github.com/jaab-tech/fluxrig => \.\./fluxrig$' go.mod; then
             echo "beside=true" >> "$GITHUB_OUTPUT"
-            echo "repository=${GITHUB_REPOSITORY/fluxrig-ent/fluxrig}" >> "$GITHUB_OUTPUT"
+          else
+            version=$(awk '$1 == "github.com/jaab-tech/fluxrig" && $2 ~ /^v/ {print $2; exit}' go.mod)
+            if [ -z "$version" ]; then
+              echo "::error::go.mod does not require github.com/jaab-tech/fluxrig at a version."
+              exit 1
+            fi
+            echo "version=$version" >> "$GITHUB_OUTPUT"
           fi
       - name: Deploy key for the engine
         if: steps.engine.outputs.beside == 'true'
@@ -105,6 +114,12 @@ jobs:
           repository: ${{ steps.engine.outputs.repository }}
           path: fluxrig
           ssh-key: ${{ secrets.ENGINE_DEPLOY_KEY }}
+      - uses: actions/checkout@v7
+        if: steps.engine.outputs.beside != 'true'
+        with:
+          repository: ${{ steps.engine.outputs.repository }}
+          ref: ${{ steps.engine.outputs.version }}
+          path: fluxrig
       - uses: actions/setup-go@v7
         with:
           go-version-file: fluxrig-ent/go.mod

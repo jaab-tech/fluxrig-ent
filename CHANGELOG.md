@@ -2,6 +2,20 @@
 
 # Changelog
 
+## [v0.3.1] - 2026-12-22
+
+### Fixed
+
+- **`studio-load` keeps its session against a Mixer that marks the cookie
+  Secure.** With `api.session_cookie_secure = "always"`, every request after
+  the sign-in went without the session when the tool reached the Mixer by a
+  name that is not a loopback address. The tool now sends the cookie back over
+  the scheme it came by.
+- **The tests of the published repository pass on their own.** The tests of
+  `sim_source` and `sim_responder` read example files of the engine. The
+  published repository now checks out the public engine at the version that
+  `go.mod` requires.
+
 ## [v0.3.0] - 2026-12-21
 
 ### Added

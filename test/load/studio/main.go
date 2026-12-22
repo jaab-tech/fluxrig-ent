@@ -231,6 +231,28 @@ func printStep(tw io.Writer, n int, st *stats, elapsed time.Duration, pid int, c
 // name each status and may be long.
 const rowFormat = "%8s %9s %7s %7s %7s %12s %12s %9s %10s %8s  %s\n"
 
+// httpJar sends a cookie back over the scheme it came by. A Mixer with
+// api.session_cookie_secure = "always" marks its session cookie Secure, as
+// one behind a TLS edge does, and the standard jar keeps a Secure cookie off
+// http to any address but a loopback. The tool talks to such a Mixer over
+// http, by its name in a container network, so every request after the
+// sign-in would go without its session. The cookie came over this same
+// connection, so sending it back over it shows it to no one new.
+type httpJar struct{ http.CookieJar }
+
+func (j httpJar) SetCookies(u *url.URL, cookies []*http.Cookie) {
+	if u.Scheme == "http" {
+		plain := make([]*http.Cookie, len(cookies))
+		for i, c := range cookies {
+			cc := *c
+			cc.Secure = false
+			plain[i] = &cc
+		}
+		cookies = plain
+	}
+	j.CookieJar.SetCookies(u, cookies)
+}
+
 // browser is one browser: a session, the polls of the canvas, and maybe a
 // stream.
 type browser struct {
@@ -243,7 +265,7 @@ type browser struct {
 func openBrowser(parent context.Context, o options, cur *current, i int) (*browser, error) {
 	jar, _ := cookiejar.New(nil)
 	ctx, cancel := context.WithCancel(parent)
-	c := &browser{o: o, client: &http.Client{Jar: jar}, cancel: cancel}
+	c := &browser{o: o, client: &http.Client{Jar: httpJar{jar}}, cancel: cancel}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, o.base+"/api/v1/session", bytes.NewReader(jsonToken(o.token)))
 	if err != nil {
 		cancel()
