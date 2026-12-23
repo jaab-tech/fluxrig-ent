@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
 
 import { api, describeError } from '../api/client';
@@ -7,6 +7,7 @@ import { CodeView, DiffView } from '../components/CodeView';
 import { ErrorBanner } from '../components/ErrorBanner';
 import { RetiredBadge, retiredText, useRetire } from '../components/retire';
 import { useStoredFlag } from '../components/useStoredFlag';
+import { PLUGINS } from '../plugins';
 import { filed, shortHash } from '../scenarios/data';
 import { useCanWrite } from '../session/SessionProvider';
 import type { Loaded } from '../topology/data';
@@ -27,6 +28,9 @@ export function SpecDetail() {
   const versions = useMemo(() => (state.status === 'ready' ? versionsOf(state.value, name) : []), [state, name]);
   // The version the page shows: the one in the address, else the highest.
   const shown = versions.find((v) => v.tag === params.get('v')) ?? versions[0];
+  // The controls the plug-ins of the build add for this version.
+  const actions = shown ? PLUGINS.flatMap((p) => p.specActions ?? []).map((action) => action(shown)) : [];
+  const hasActions = actions.some((a) => a !== null && a !== undefined && a !== false);
   const compared = versions.find((v) => v.tag === params.get('compare') && v.tag !== shown?.tag);
   const view: View = params.get('view') === 'reference' ? 'reference' : 'document';
 
@@ -144,8 +148,18 @@ export function SpecDetail() {
                   </select>
                 </label>
               ) : null}
+              {hasActions ? (
+                <span className="ml-auto flex gap-2">
+                  {actions.map((a, i) => (
+                    <Fragment key={i}>{a}</Fragment>
+                  ))}
+                </span>
+              ) : null}
               {canWrite ? (
-                <Link className="btn btn-sm btn-outline ml-auto" to={`/specs/${encodeURIComponent(name)}/yaml?v=${encodeURIComponent(shown.tag ?? '')}`}>
+                <Link
+                  className={`btn btn-sm btn-outline ${hasActions ? '' : 'ml-auto'}`}
+                  to={`/specs/${encodeURIComponent(name)}/yaml?v=${encodeURIComponent(shown.tag ?? '')}`}
+                >
                   Edit spec
                 </Link>
               ) : null}

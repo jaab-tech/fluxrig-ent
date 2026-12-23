@@ -17,7 +17,8 @@
     "types": ["vite/client"],
     "paths": {
       "@finos/calm-diagram": ["./third_party/finos-calm/calm-diagram/src/index.ts"],
-      "@finos/calm-models/types": ["./src/vendor/calm-models-types.ts"]
+      "@finos/calm-models/types": ["./src/vendor/calm-models-types.ts"],
+      "@studio-plugins": ["./src/plugins/none.ts"]
     }
   },
   "include": ["src", "e2e", "vite.config.ts", "playwright.config.ts", "eslint.config.js"]

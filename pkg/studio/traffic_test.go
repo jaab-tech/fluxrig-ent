@@ -488,6 +488,21 @@ func TestTrafficNamesTheParts(t *testing.T) {
 	require.Equal(t, "Account type, from", got.Fields[2].Name)
 }
 
+// A binary that holds a spec outside the store names a record the same way.
+func TestARecordIsNamedFromTheContentOfASpec(t *testing.T) {
+	sem, err := SemanticsOf([]byte(tinySpec), "sha256:abc")
+	require.NoError(t, err)
+	require.Equal(t, "abc", sem.Hash)
+	got := NameRecord(sem, tap.Record{MTI: "0100", Fields: []tap.Field{{ID: 3, Sub: "1", Value: "01"}}})
+	require.True(t, got.Named)
+	require.Equal(t, "Transaction type", got.Fields[0].Name)
+	require.Equal(t, "Cash withdrawal", got.Fields[0].ValueName)
+
+	plain := NameRecord(nil, tap.Record{MTI: "0100", Fields: []tap.Field{{ID: 3, Value: "011020"}}})
+	require.False(t, plain.Named)
+	require.Empty(t, plain.Fields[0].Name)
+}
+
 // The spec route gives everything the spec says, by the hash a record carries.
 func TestTrafficServesTheSemanticsOfASpec(t *testing.T) {
 	store := newSpecStore(tinySpec)

@@ -26,7 +26,7 @@ ${MIXER_CONFIG}   ${CURDIR}/configs/mixer/fluxrig-mixer.toml
 ${RACK_CONFIG}    ${CURDIR}/configs/rack/iso_rack.toml
 ${SCENARIO_FILE}  ${CURDIR}/scenario_sim_source.yaml
 ${SILENCE}        4
-${SPEC_REF}       iso8583-v87-ascii:v3.1.1
+${SPEC_REF}       iso8583-v87-ascii:v3.1.2
 ${SEED}           20260904
 
 *** Test Cases ***

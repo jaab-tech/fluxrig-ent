@@ -4,6 +4,7 @@
 package sim_source
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"reflect"
@@ -74,8 +75,8 @@ func TestGenerator_Macros(t *testing.T) {
 	})
 
 	t.Run("$ENUM picks from value set", func(t *testing.T) {
-		enumVal := gen.expandMacro("$ENUM", 22, map[int]string{})
-		assert.Contains(t, []string{"01", "02", "05", "07", "90", "91"}, enumVal)
+		enumVal := gen.expandMacro("$ENUM", 49, map[int]string{})
+		assert.Contains(t, []string{"840", "858", "978"}, enumVal)
 	})
 
 	t.Run("$INVALID generates value outside closed set", func(t *testing.T) {
@@ -130,67 +131,20 @@ func TestGenerator_DeterministicSeed(t *testing.T) {
 	assert.Equal(t, fieldValues1, fieldValues2, "Same seed should produce identical field values")
 }
 
-// genAllFields generates all field values for a generator using FULL generation logic
+// genAllFields generates one message with the generator's own Generate, the
+// path the gear runs, and returns its field values by number.
 func genAllFields(t *testing.T, gen *Generator) map[int]string {
 	t.Helper()
-	fieldValues := make(map[int]string)
-	mti := gen.selectMTI()
-	requiredFields := gen.determineFields(mti)
-
-	cfg := Config{} // Use empty config to test spec defaults
-
-	// Debug: log simDefaults
-	t.Logf("simDefaults keys: %v", getMapKeys(gen.simDefaults))
-	for k, v := range gen.simDefaults {
-		t.Logf("  simDefaults[%d]: From=%s, Weights=%v", k, v.Choose.From, v.Choose.Weights)
+	msg, err := gen.Generate()
+	require.NoError(t, err)
+	require.NotNil(t, msg)
+	values := make(map[int]string)
+	for de := 0; de <= 128; de++ {
+		if v, ok := msg.Get(fmt.Sprintf("iso8583.field.%d", de)); ok {
+			values[de] = fmt.Sprint(v)
+		}
 	}
-
-	// Apply config overrides
-	setFields := gen.resolveFieldMap(cfg.Set)
-	templateFields := gen.resolveFieldMap(cfg.Templates[mti])
-	defaultFields := gen.resolveFieldMap(cfg.Defaults)
-
-	for _, fieldID := range requiredFields {
-		if _, ok := setFields[fieldID]; ok {
-			continue
-		}
-		if val, ok := templateFields[fieldID]; ok {
-			fieldValues[fieldID] = gen.expandMacro(val, fieldID, fieldValues)
-			continue
-		}
-		if val, ok := defaultFields[fieldID]; ok {
-			fieldValues[fieldID] = gen.expandMacro(val, fieldID, fieldValues)
-			continue
-		}
-		// Use Generator's extracted simulation data
-		if val, exists := gen.simDefaults[fieldID]; exists && !isEmptySimValue(val) {
-			t.Logf("Using simDefault for field %d: From=%s", fieldID, val.Choose.From)
-			fieldValues[fieldID] = gen.expandSimValue(val, fieldID, fieldValues)
-			continue
-		}
-		if tmpl, exists := gen.simTemplates[mti]; exists {
-			if val, exists := tmpl[fieldID]; exists && !isEmptySimValue(val) {
-				fieldValues[fieldID] = gen.expandSimValue(val, fieldID, fieldValues)
-				continue
-			}
-		}
-		fieldValues[fieldID] = gen.synthesizeField(fieldID, fieldValues)
-	}
-
-	// Apply Set values (override everything)
-	for fieldID, val := range setFields {
-		fieldValues[fieldID] = gen.expandMacro(val, fieldID, fieldValues)
-	}
-	return fieldValues
-}
-
-// getMapKeys returns the keys of a map for logging
-func getMapKeys(m map[int]SimValue) []int {
-	keys := make([]int, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	return keys
+	return values
 }
 
 func TestGenerator_ValuePrecedence(t *testing.T) {

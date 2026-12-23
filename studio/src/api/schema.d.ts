@@ -4031,7 +4031,7 @@ export interface components {
         "api.SpecSummary": {
             /**
              * @description Doc is where this version's protocol reference is served.
-             * @example /api/v1/specs/iso8583-v87-ascii/v3.1.1/doc
+             * @example /api/v1/specs/iso8583-v87-ascii/v3.1.2/doc
              */
             doc?: string;
             /** @example 1c8831d23bdd8458feafe6a506c5d3730605b78fd22b5d5c7f1c147043ef71af */
@@ -4068,7 +4068,7 @@ export interface components {
              * @example 34441
              */
             size?: number;
-            /** @example v3.1.1 */
+            /** @example v3.1.2 */
             tag?: string;
             /**
              * @description Title is the human name the document declares, which is not the reference
@@ -4076,7 +4076,7 @@ export interface components {
              * @example ISO 8583:1987 (ASCII)
              */
             title?: string;
-            /** @example iso8583-v87-ascii:v3.1.1 */
+            /** @example iso8583-v87-ascii:v3.1.2 */
             urn?: string;
         };
         "api.SpecUploaded": {

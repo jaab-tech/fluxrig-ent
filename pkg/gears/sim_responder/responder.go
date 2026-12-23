@@ -69,6 +69,21 @@ func effectiveDefaults(spec *sdl.Spec, fromConfig map[string]string) map[string]
 	return out
 }
 
+// effectiveRules is the rules the responder applies: the gear's own when its
+// configuration writes any, or writes `rules` at all, and otherwise the spec's.
+// Rules are ordered and the first that holds wins, so the two lists are not
+// merged: a merge would put a case of one in front of a case of the other.
+func effectiveRules(spec *sdl.Spec, fromConfig []ResponderRule, written bool) []ResponderRule {
+	if written || len(fromConfig) > 0 || spec == nil {
+		return fromConfig
+	}
+	out := make([]ResponderRule, 0, len(spec.Simulation.ResponderRules))
+	for _, r := range spec.Simulation.ResponderRules {
+		out = append(out, ResponderRule{Name: r.Name, When: r.When, Set: r.SetText(), Delay: r.Delay})
+	}
+	return out
+}
+
 // NewResponder creates a new responder.
 func NewResponder(spec *sdl.Spec, meta *sdl.FieldMeta, cfg Config, idgen sdk.IDGenerator) *Responder {
 	src := rand.NewPCG(uint64(time.Now().UnixNano()), 0)
@@ -76,6 +91,7 @@ func NewResponder(spec *sdl.Spec, meta *sdl.FieldMeta, cfg Config, idgen sdk.IDG
 		src = rand.NewPCG(uint64(cfg.Seed), uint64(cfg.Seed>>32))
 	}
 	cfg.Default = effectiveDefaults(spec, cfg.Default)
+	cfg.Rules = effectiveRules(spec, cfg.Rules, cfg.RulesWritten)
 	baseDelay, _ := ParseDelay(cfg.Delay)
 	jitter, _ := ParseDelay(cfg.DelayJitter)
 	// Validate refuses a timezone that does not resolve, so a failure here falls back to

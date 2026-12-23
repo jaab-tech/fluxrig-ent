@@ -826,7 +826,8 @@ test('watches the traffic of two gears of one Rack, masked, with each pair and i
   await messages.getByRole('row').filter({ hasText: '0100 Authorization Request' }).first().getByRole('button').click();
   const msg = page.getByRole('article', { name: 'Message' });
   const fields = msg.getByRole('table', { name: 'Fields' });
-  const pan = fields.getByRole('row').filter({ hasText: 'pan' });
+  // DE 2 by its number: the parts of DE 22 name the PAN entry mode.
+  const pan = fields.getByRole('row', { name: /^2 pan / });
   await expect(pan).toContainText('411111******1111');
   await expect(pan).toContainText('masked');
   await expect(fields.getByRole('row').filter({ hasText: 'Systems Trace Audit Number' })).toBeVisible();

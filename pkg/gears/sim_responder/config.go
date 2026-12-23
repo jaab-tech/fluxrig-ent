@@ -66,8 +66,15 @@ type Config struct {
 	// Keys can be field numbers ("39") or aliases ("resp_code").
 	Default map[string]string `json:"default" yaml:"default"`
 
-	// Rules define conditional response logic.
+	// Rules define conditional response logic: the first whose condition holds
+	// on the request sets its fields over the defaults. A configuration that
+	// writes no rules uses the spec's responder rules. One that writes rules,
+	// even an empty list, uses those instead, as a whole.
 	Rules []ResponderRule `json:"rules" yaml:"rules"`
+
+	// RulesWritten says the configuration wrote `rules`, so an empty list
+	// means no rules rather than the spec's.
+	RulesWritten bool `json:"-" yaml:"-"`
 }
 
 // ResponderRule defines a conditional response rule.

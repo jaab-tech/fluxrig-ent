@@ -21,6 +21,7 @@ GEAR_DOCS_DIR ?=
 ENGINE          := github.com/jaab-tech/fluxrig
 FLUXRIG_VERSION := $(shell cat $(FLUXRIG_DIR)/VERSION 2>/dev/null)
 ENT_COMMIT      := $(shell git rev-parse --short HEAD 2>/dev/null || echo none)
+ENT_VERSION     := $(shell cat VERSION 2>/dev/null)
 FLUXRIG_COMMIT  := $(shell git -C $(FLUXRIG_DIR) rev-parse --short HEAD 2>/dev/null || echo none)
 DATE            := $(shell date -u +"%Y-%m-%dT%H:%M:%SZ")
 ifneq ($(shell git status --porcelain 2>/dev/null)$(shell git -C $(FLUXRIG_DIR) status --porcelain 2>/dev/null),)
@@ -33,7 +34,8 @@ LDFLAGS := -w -s \
 	-X '$(ENGINE)/pkg/version.Version=$(FLUXRIG_VERSION)' \
 	-X '$(ENGINE)/pkg/version.Commit=$(FLUXRIG_COMMIT)+ent.$(ENT_COMMIT)' \
 	-X '$(ENGINE)/pkg/version.BuildDate=$(DATE)' \
-	-X '$(ENGINE)/pkg/version.Dirty=$(DIRTY)'
+	-X '$(ENGINE)/pkg/version.Dirty=$(DIRTY)' \
+	-X 'github.com/jaab-tech/fluxrig-ent/pkg/studio.Version=$(ENT_VERSION)'
 
 # A binary links this repository and most of the engine, so a change in either
 # must rebuild it. A stale binary makes a test exercise the old code silently.

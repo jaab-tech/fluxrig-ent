@@ -13,6 +13,7 @@ package sim_source
 
 import (
 	"encoding/binary"
+	"encoding/hex"
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
@@ -41,6 +42,9 @@ type SimValue struct {
 	// sdl.simValue.Raw. expandSimValue expands it when no choice
 	// is present.
 	Raw string `yaml:"-"`
+	// Options is a choice written as a list, mirrored from
+	// sdl.simValue.Options: one entry is drawn by weight.
+	Options []sdl.SimOption `yaml:"-"`
 }
 
 // Generator resolves ISO8583 field values from a spec's simulation section
@@ -64,6 +68,12 @@ type Generator struct {
 	// Simulation data extracted from spec (unexported in sdl, so we mirror it)
 	simDefaults  map[int]SimValue
 	simTemplates map[string]map[int]SimValue
+	// whens holds each `when` of the spec, parsed once. A nil entry is one that
+	// did not parse, which the loader has already refused.
+	whens map[string]*sdl.WhenExpr
+	// expandedHex is set when the last expansion was $HEX, whose value goes on
+	// the message as bytes.
+	expandedHex bool
 }
 
 // NewGenerator creates a new generator.
@@ -193,6 +203,7 @@ func (g *Generator) HasValueSource() bool {
 var knownMacros = map[string]bool{
 	"PAN": true, "STAN": true, "RRN": true, "SEQ": true, "RAND": true,
 	"UUID": true, "NOW": true, "ENUM": true, "INVALID": true, "AUTH": true,
+	"HEX": true,
 }
 
 // Validate checks the gear's field overrides the way Generate would use them, so
@@ -395,6 +406,11 @@ func toSimValue(v any) SimValue {
 	if rawField.IsValid() && rawField.Kind() == reflect.String {
 		result.Raw = rawField.String()
 	}
+	if optsField := rv.FieldByName("Options"); optsField.IsValid() && optsField.CanInterface() {
+		if opts, ok := optsField.Interface().([]sdl.SimOption); ok {
+			result.Options = opts
+		}
+	}
 	return result
 }
 
@@ -410,6 +426,9 @@ func isEmptySimValue(v any) bool {
 		if fromField := chooseField.FieldByName("From"); fromField.IsValid() && fromField.String() != "" {
 			return false
 		}
+	}
+	if optsField := rv.FieldByName("Options"); optsField.IsValid() && optsField.Kind() == reflect.Slice && optsField.Len() > 0 {
+		return false
 	}
 	rawField := rv.FieldByName("Raw")
 	return !rawField.IsValid() || rawField.String() == ""
@@ -446,8 +465,10 @@ func (g *Generator) Generate() (*fluxmsg.FluxMsg, error) {
 	// Apply defaults
 	defaultFields := g.resolveFieldMap(g.cfg.Defaults)
 
-	// Determine which fields are mandatory/optional for this MTI
-	requiredFields := g.determineFields(mti)
+	// Determine which fields are mandatory/optional for this MTI. A field whose
+	// rule depends on a condition is decided after the others are generated,
+	// because the condition reads them.
+	requiredFields, conditional := g.determineFields(mti)
 
 	// Ensure Set fields are included in output even if not in spec
 	for fieldID := range setFields {
@@ -463,41 +484,68 @@ func (g *Generator) Generate() (*fluxmsg.FluxMsg, error) {
 		}
 	}
 
-	// Generate values for each required field
-	for _, fieldID := range requiredFields {
+	binary := map[int]bool{}
+	generate := func(fieldID int) {
 		// Skip if already set by Set
 		if _, ok := setFields[fieldID]; ok {
-			continue
+			return
 		}
+		g.expandedHex = false
+		defer func() { binary[fieldID] = g.expandedHex }()
 
 		// Check template
 		if val, ok := templateFields[fieldID]; ok {
 			fieldValues[fieldID] = g.expandMacro(val, fieldID, fieldValues)
-			continue
+			return
 		}
 
 		// Check defaults
 		if val, ok := defaultFields[fieldID]; ok {
 			fieldValues[fieldID] = g.expandMacro(val, fieldID, fieldValues)
-			continue
+			return
 		}
 
 		// Check spec simulation defaults
 		if val, exists := g.spec.Simulation.Defaults[fieldID]; exists && !isEmptySimValue(val) {
 			fieldValues[fieldID] = g.expandSimValue(toSimValue(val), fieldID, fieldValues)
-			continue
+			return
 		}
 
 		// Check spec simulation template for this MTI
 		if tmpl, exists := g.spec.Simulation.Templates[mti]; exists {
 			if val, exists := tmpl[fieldID]; exists && !isEmptySimValue(val) {
 				fieldValues[fieldID] = g.expandSimValue(toSimValue(val), fieldID, fieldValues)
-				continue
+				return
 			}
 		}
 
 		// Synthesize from field's value domain
 		fieldValues[fieldID] = g.synthesizeField(fieldID, fieldValues)
+	}
+
+	// Generate values for each required field
+	for _, fieldID := range requiredFields {
+		generate(fieldID)
+	}
+
+	// The conditional fields, decided by the first rule whose condition holds
+	// on what was generated. A Set value is what the message will carry, so
+	// the conditions read it as written.
+	seen := make(map[int]string, len(fieldValues)+len(setFields))
+	for k, v := range fieldValues {
+		seen[k] = v
+	}
+	for k, v := range setFields {
+		seen[k] = v
+	}
+	subject := &partialMessage{mti: mti, fieldVals: seen, spec: g.spec}
+	for _, fieldID := range conditional {
+		if _, ok := setFields[fieldID]; ok {
+			continue
+		}
+		if g.includes(fieldID, mti, subject) {
+			generate(fieldID)
+		}
 	}
 
 	// Apply Set values (override everything). Sorted by field ID: expandMacro
@@ -510,7 +558,9 @@ func (g *Generator) Generate() (*fluxmsg.FluxMsg, error) {
 	}
 	sort.Ints(setIDs)
 	for _, fieldID := range setIDs {
+		g.expandedHex = false
 		fieldValues[fieldID] = g.expandMacro(setFields[fieldID], fieldID, fieldValues)
+		binary[fieldID] = g.expandedHex
 	}
 
 	// Create FluxMsg. sim_source is a logic gear: it resolves field values
@@ -538,10 +588,14 @@ func (g *Generator) Generate() (*fluxmsg.FluxMsg, error) {
 		if val == "" {
 			continue
 		}
+		var stored any = val
+		if binary[fieldID] {
+			stored, _ = hex.DecodeString(val) // macroHEX returns hex that decodes
+		}
 		key := fmt.Sprintf("iso8583.field.%d", fieldID)
-		_ = msg.Set(key, val)
+		_ = msg.Set(key, stored)
 		if alias, ok := g.meta.Aliases[fieldID]; ok {
-			_ = msg.Set(alias, val)
+			_ = msg.Set(alias, stored)
 		}
 	}
 
@@ -592,35 +646,105 @@ func (g *Generator) selectMTI() string {
 	return mix[len(mix)-1].Use
 }
 
-// determineFields returns the list of field IDs that should be present for the given MTI.
-// Returns fields in sorted order for deterministic behavior.
-func (g *Generator) determineFields(mti string) []int {
-	var fields []int
+// determineFields returns the fields that should be present for the given
+// MTI, and apart from them the fields whose presence depends on a condition.
+// The first rule of a field for the MTI decides it, as the validator decides
+// it: when that rule has a condition, the field is conditional, and includes
+// decides it once the other fields have values. Both lists are sorted, for
+// deterministic behavior.
+func (g *Generator) determineFields(mti string) (fields, conditional []int) {
 	for fieldID, field := range g.spec.Fields {
 		for _, rule := range field.Messages {
-			for _, code := range rule.Codes() {
-				if code == mti {
-					// Check when condition
-					if rule.When != "" {
-						// Build a partial message to evaluate the condition
-						_ = &partialMessage{
-							mti:       mti,
-							fieldVals: make(map[int]string),
-						}
-						// We can't fully evaluate without all fields, so skip conditional for now
-						// In a full implementation, we'd evaluate the when expression
-					}
-					if rule.Usage == "mandatory" || rule.Usage == "optional" {
-						fields = append(fields, fieldID)
-					}
-					break
-				}
+			if !ruleCovers(rule, mti) {
+				continue
 			}
+			if strings.TrimSpace(rule.When) != "" {
+				conditional = append(conditional, fieldID)
+			} else if rule.Usage == "mandatory" || rule.Usage == "optional" {
+				fields = append(fields, fieldID)
+			}
+			break
 		}
 	}
-	// Sort for deterministic field ordering
 	sort.Ints(fields)
-	return fields
+	sort.Ints(conditional)
+	return fields, conditional
+}
+
+func ruleCovers(rule sdl.MessageRule, mti string) bool {
+	for _, code := range rule.Codes() {
+		if code == mti {
+			return true
+		}
+	}
+	return false
+}
+
+// includes decides a conditional field: the first rule for the MTI whose
+// condition holds on the message so far, or that has none, says whether the
+// field is present. A field no rule decides is left out.
+func (g *Generator) includes(fieldID int, mti string, m *partialMessage) bool {
+	for _, rule := range g.spec.Fields[fieldID].Messages {
+		if !ruleCovers(rule, mti) {
+			continue
+		}
+		if when := strings.TrimSpace(rule.When); when != "" {
+			expr := g.when(when)
+			if expr == nil || !expr.Eval(m) {
+				continue
+			}
+		}
+		return rule.Usage == "mandatory" || rule.Usage == "optional"
+	}
+	return false
+}
+
+// when returns a condition parsed once, with each element compared the way its
+// format says, as the validator compares it.
+func (g *Generator) when(src string) *sdl.WhenExpr {
+	if expr, ok := g.whens[src]; ok {
+		return expr
+	}
+	if g.whens == nil {
+		g.whens = map[string]*sdl.WhenExpr{}
+	}
+	expr, err := sdl.ParseWhen(src)
+	if err != nil {
+		g.whens[src] = nil
+		return nil
+	}
+	expr.BindKinds(func(ref sdl.FieldRef) string {
+		f, ok := g.spec.Fields[ref.DE]
+		if !ok || len(ref.Subs) > 0 {
+			return ""
+		}
+		return f.Format.Kind
+	})
+	g.whens[src] = expr
+	return expr
+}
+
+// pickOption draws one entry of a choice written as a list, by weight. An
+// entry with no weight counts as 1.
+func (g *Generator) pickOption(opts []sdl.SimOption) string {
+	weight := func(o sdl.SimOption) int {
+		if o.Weight <= 0 {
+			return 1
+		}
+		return o.Weight
+	}
+	total := 0
+	for _, o := range opts {
+		total += weight(o)
+	}
+	r := g.rand.IntN(total)
+	for _, o := range opts {
+		r -= weight(o)
+		if r < 0 {
+			return o.Value
+		}
+	}
+	return opts[len(opts)-1].Value
 }
 
 // resolveFieldMap converts a map with string keys (field numbers or aliases) to field ID map.
@@ -689,14 +813,32 @@ func (g *Generator) expandMacro(template string, fieldID int, currentVals map[in
 		return g.macroINVALID(fieldID)
 	case "AUTH":
 		return g.macroAUTH()
+	case "HEX":
+		return g.macroHEX(template, args)
 	default:
 		return template // Unknown macro, return as-is
 	}
 }
 
+// macroHEX is a binary value written as hex, such as the chip data of DE 55.
+// The message carries its bytes, as a decoded binary field does: text cannot
+// hold them on the bus. The hex may be grouped with spaces. Hex that does not
+// decode is returned as written, as an unknown macro is.
+func (g *Generator) macroHEX(template, args string) string {
+	h := strings.ToUpper(strings.Join(strings.Fields(args), ""))
+	if _, err := hex.DecodeString(h); err != nil || h == "" {
+		return template
+	}
+	g.expandedHex = true
+	return h
+}
+
 // expandSimValue expands a SimValue into a concrete value.
 // Handles both enum references (choose.from = "enum_name") and macros (e.g., "$SEQ(1)").
 func (g *Generator) expandSimValue(val SimValue, fieldID int, currentVals map[int]string) string {
+	if len(val.Options) > 0 {
+		return g.expandMacro(g.pickOption(val.Options), fieldID, currentVals)
+	}
 	if val.Choose.From != "" {
 		// If it looks like a macro (starts with $), expand it as a macro
 		if strings.HasPrefix(val.Choose.From, "$") {
@@ -764,21 +906,22 @@ func (g *Generator) chooseFromEnum(enumName string, weights map[string]int) stri
 	// Sort for deterministic behavior
 	sort.Strings(keys)
 
-	if weights != nil && len(weights) > 0 {
+	if len(weights) > 0 {
+		// A value the weights do not list counts as 1, in the total as in the
+		// draw: counting it only in the draw starved the values after it.
+		weight := func(k string) int {
+			if w := weights[k]; w > 0 {
+				return w
+			}
+			return 1
+		}
 		total := 0
 		for _, k := range keys {
-			total += weights[k]
-		}
-		if total == 0 {
-			total = len(keys)
+			total += weight(k)
 		}
 		r := g.rand.IntN(total)
 		for _, k := range keys {
-			w := weights[k]
-			if w == 0 {
-				w = 1
-			}
-			r -= w
+			r -= weight(k)
 			if r < 0 {
 				return k
 			}
@@ -957,12 +1100,35 @@ func (g *Generator) macroAUTH() string {
 type partialMessage struct {
 	mti       string
 	fieldVals map[int]string
+	// spec places the positional parts a condition reads, such as 22.1.
+	spec *sdl.Spec
 }
 
 func (p *partialMessage) MTI() string { return p.mti }
+
+// Field reads an element, or one positional part of it at the place the
+// spec's wire section gives the part, as the codec reads decoded traffic.
 func (p *partialMessage) Field(de int, subs []string) (string, bool) {
 	val, ok := p.fieldVals[de]
-	return val, ok
+	if !ok || val == "" || len(subs) == 0 {
+		return val, ok && val != ""
+	}
+	if len(subs) != 1 || p.spec == nil {
+		return "", false
+	}
+	n, err := strconv.Atoi(subs[0])
+	if err != nil || n < 1 {
+		return "", false
+	}
+	ranges := p.spec.Fields[de].Wire.Subfields.Parts
+	if n > len(ranges) {
+		return "", false
+	}
+	r := ranges[n-1]
+	if r.From < 1 || r.To < r.From || r.To > len(val) {
+		return "", false
+	}
+	return val[r.From-1 : r.To], true
 }
 
 // zoneOf resolves the timezone setting. Init has already refused one that does not

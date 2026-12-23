@@ -64,7 +64,7 @@ type MixEntry struct {
 // template a sim_load plan references for each source target.
 type TestCase struct {
 	// Spec is the store reference of the protocol spec, e.g.
-	// iso8583-v87-ascii:v3.1.1. It is recorded with the run and not sent to
+	// iso8583-v87-ascii:v3.1.2. It is recorded with the run and not sent to
 	// the source, which generates from its own scenario configuration.
 	Spec string `json:"spec" mapstructure:"spec"`
 

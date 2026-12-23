@@ -38,7 +38,7 @@ const configSchema = `{
   "properties": {
     "spec": {
       "type": "string",
-      "description": "Spec reference (store URN or file path). Example: iso8583-v87-ascii:v3.1.1"
+      "description": "Spec reference (store URN or file path). Example: iso8583-v87-ascii:v3.1.2"
     },
     "trigger": {
       "type": "string",
@@ -84,7 +84,7 @@ const configSchema = `{
     },
     "rules": {
       "type": "array",
-      "description": "Conditional response rules, evaluated in order. Each has name, when, set, and an optional per-rule delay.",
+      "description": "Conditional response rules, evaluated in order; the first that holds wins. Each has name, when, set, and an optional per-rule delay. Without rules here the gear uses the spec's responder rules; rules here, even an empty list, replace them as a whole.",
       "items": {
         "type": "object",
         "required": ["name", "when", "set"],

@@ -2,6 +2,58 @@
 
 # Changelog
 
+## [v0.4.0] - 2026-12-23
+
+### Added
+
+- **`sim_responder` applies the spec's responder rules.** A configuration
+  that writes no `rules` now uses the rules the spec declares under its
+  responder section, as it already used the spec's defaults. On the reference
+  spec that is a decline over the limit (51) and for an expired card (54).
+  Rules in the configuration, even an empty list, replace the spec's as a
+  whole, because the first rule that holds wins.
+- **Studio shows its version and the fluxrig version.** The header names
+  Studio's own release and the release of fluxrig that the Mixer runs, for
+  example `v0.3.1 · fluxrig v0.19.1`. The pointer shows each whole version
+  with the commits of every part. The build stamps Studio's release from the
+  `VERSION` file; a build that does not names Studio by its commit.
+- **A binary built on Studio can add to it.** Studio's source takes a list of
+  plug-ins at build time (`STUDIO_PLUGINS`, see `studio/src/plugins`): a
+  plug-in adds sections to the rail with their pages, and actions under the
+  raw frame of a traffic record and on a spec version. The ent build has
+  none. `studio.Options.Web` serves such a build instead of the embedded one,
+  with the same headers and the same version and session meta elements.
+  `studio.SemanticsOf` and `studio.NameRecord` name a record's fields from
+  a spec the way the traffic view does.
+
+### Fixed
+
+- **`sim_source` decides a conditional field by its rule.** A field whose
+  rule for the message type carries a `when` was always generated, so the
+  reference spec's stripe reads carried chip data that the spec forbids. The
+  generator now generates the other fields first, then applies the first rule
+  of each conditional field whose condition holds on them, as the codec's
+  validation does. A condition can read a positional part, such as
+  `field(22.1)`, at the place the spec gives it.
+- **`sim_source` draws from a choice written as a list.** A `choose:` of
+  `value`, `weight` and `note` entries generated nothing, so the reference
+  spec's 0100 went out with no card number, which it makes mandatory. One
+  entry is now drawn by weight, and an entry with no weight counts as 1.
+- **`sim_source` writes binary values.** `$HEX(...)` is a value written as
+  hex, such as chip data for DE 55. The message carries its bytes, as a
+  decoded binary field does, so it crosses the bus. The reference spec writes
+  one example of chip data where its rules require it.
+- **`sim_source` draws every value of a weighted set.** A `choose:` from a
+  value set with `weights` counted a value the weights do not list as 0 in the
+  total and as 1 in the draw. The values sorted after a weighted one were never
+  drawn. Each unlisted value now counts as 1 in both.
+
+### Changed
+
+- **The examples and the tests name the reference spec
+  `iso8583-v87-ascii:v3.1.2`,** the version whose DE 55 reads EMV data as
+  BER-TLV. It needs fluxrig v0.20.0, which ships it.
+
 ## [v0.3.1] - 2026-12-22
 
 ### Fixed

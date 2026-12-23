@@ -377,7 +377,7 @@ SOFTWARE.
 ---
 
 Name: react-router
-Version: 8.5.4
+Version: 8.5.5
 License: MIT
 Private: false
 Description: Declarative routing for React

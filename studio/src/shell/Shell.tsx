@@ -13,8 +13,9 @@ import { ThemeToggle } from '../theme/ThemeToggle';
 import { Rail } from './Rail';
 import { RetryNotice } from './RetryNotice';
 import { NeedsWrite } from './NeedsWrite';
-import { closeTo, sectionOf, sheetOpen, WRITER_SECTIONS, type Section } from './sections';
+import { closeTo, isWriterSection, sectionOf, sheetOpen, type BuiltinSection, type Section } from './sections';
 import { BESIDE_DOCKED, Sheet, SHEET_MIN } from './Sheet';
+import { BuildVersion } from './BuildVersion';
 import { VersionNotice } from './VersionNotice';
 
 // The strip of the canvas a wide sheet leaves in view, and the least of the
@@ -41,7 +42,8 @@ const RegistryProvider = lazy(() => import('../registry/Registry').then((m) => (
 type Children = { children: React.ReactNode };
 
 // What a section shares between its page and the items it opens.
-const PROVIDERS: Record<Section, React.ComponentType<Children>> = {
+// A plug-in section shares nothing through Studio, so it has none.
+const PROVIDERS: Record<BuiltinSection, React.ComponentType<Children>> = {
   traffic: Fragment,
   taps: Fragment,
   scenarios: Fragment,
@@ -59,7 +61,7 @@ const spinner = (label: string) => <span className="loading loading-spinner m-4"
 // The page of a section, over the canvas. The canvas is not inside this
 // layer, so opening another section does not draw it again.
 function Layer({ section, children }: { section: Section } & Children) {
-  const Provider = PROVIDERS[section];
+  const Provider = PROVIDERS[section as BuiltinSection] ?? Fragment;
   return (
     <Suspense fallback={spinner('Loading the screen')}>
       <Provider>{children}</Provider>
@@ -121,7 +123,7 @@ function Frame() {
   const [railExpanded, setRailExpanded] = useStoredFlag('fluxrig.studio.rail.expanded', false);
   // A section that a read session cannot open is not drawn at all, so that
   // nothing of it asks the Mixer.
-  const blocked = section !== null && WRITER_SECTIONS.has(section) && !canWrite;
+  const blocked = section !== null && isWriterSection(section) && !canWrite;
   // On a phone a sheet covers the whole width.
   const narrow = useNarrow();
   const main = useRef<HTMLElement>(null);
@@ -169,6 +171,7 @@ function Frame() {
             <Logo className="h-6 w-auto" />
             <span className="text-sm font-medium text-base-content/60">Studio</span>
           </Link>
+          <BuildVersion />
           {canWrite ? null : (
             <span className="badge badge-outline badge-sm" title={READ_ONLY}>
               Read only
