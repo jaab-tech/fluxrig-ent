@@ -245,15 +245,22 @@ func (t *Traffic) ingest(m *nats.Msg) {
 	}
 }
 
-// name names the message and the fields of a record from its spec: the field,
-// or the part of a divided field, and the name of its value.
+// name names the message and the fields of a record from the spec its hash
+// names in the store.
 func (t *Traffic) name(rec tap.Record) TrafficRecord {
-	out := TrafficRecord{Record: rec}
-	out.Record.Fields = nil
 	var sem *SpecSemantics
 	if e := t.entry(rec.SpecHash); e != nil {
 		sem = e.semantics
 	}
+	return NameRecord(sem, rec)
+}
+
+// NameRecord names the message and the fields of a record from the semantics
+// of its spec: the field, or the part of a divided field, and the name of its
+// value. A nil sem gives the record with its fields unnamed.
+func NameRecord(sem *SpecSemantics, rec tap.Record) TrafficRecord {
+	out := TrafficRecord{Record: rec}
+	out.Record.Fields = nil
 	out.Named = sem != nil
 	if sem != nil {
 		out.MTIName = sem.Messages[rec.MTI].Name
@@ -364,12 +371,19 @@ func (t *Traffic) loadSemantics(hash string) (*SpecSemantics, error) {
 	if err != nil {
 		return nil, err
 	}
+	return SemanticsOf(content, full)
+}
+
+// SemanticsOf reads the semantics of a spec from its content: the same source
+// as the protocol reference. hash is the hash of the content in the store,
+// with or without its "sha256:" prefix.
+func SemanticsOf(content []byte, hash string) (*SpecSemantics, error) {
 	spec, err := sdl.ParseSemantic(content)
 	if err != nil {
 		return nil, err
 	}
 	doc := protodoc.Build(spec, protodoc.Options{Scope: protodoc.ScopeComplete})
-	return buildSemantics(spec, doc, strings.TrimPrefix(full, "sha256:")), nil
+	return buildSemantics(spec, doc, strings.TrimPrefix(hash, "sha256:")), nil
 }
 
 // tapSettings are what the browser asked for when it opened a tap. A renewal

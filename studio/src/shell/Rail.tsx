@@ -1,9 +1,11 @@
 import { Link } from 'react-router';
 
 import { AuditIcon, LogsIcon, MixerIcon, RailIcon, RegistryIcon, RunsIcon, ScenariosIcon, SpecsIcon, StoreIcon, TapsIcon, TopologyIcon, TrafficIcon } from './icons';
-import { sectionsFor, type Section } from './sections';
+import { sectionsFor, type BuiltinSection, type Section } from './sections';
 
-const ICONS: Record<Section, (p: { className?: string }) => React.ReactNode> = {
+type Icon = (p: { className?: string }) => React.ReactNode;
+
+const ICONS: Record<BuiltinSection, Icon> = {
   traffic: TrafficIcon,
   taps: TapsIcon,
   scenarios: ScenariosIcon,
@@ -18,7 +20,13 @@ const ICONS: Record<Section, (p: { className?: string }) => React.ReactNode> = {
 
 const items = (canWrite: boolean) => [
   { id: null, to: '/topology', label: 'Topology', hint: 'The gears of the active scenario, on their Racks, and what joins them', Icon: TopologyIcon },
-  ...sectionsFor(canWrite).map((s) => ({ id: s.id, to: `/${s.id}`, label: s.label, hint: s.hint, Icon: ICONS[s.id] })),
+  ...sectionsFor(canWrite).map((s) => ({
+    id: s.id,
+    to: `/${s.id}`,
+    label: s.label,
+    hint: s.hint,
+    Icon: (s.plugin?.icon ?? ICONS[s.id as BuiltinSection]) as Icon,
+  })),
 ];
 
 // The rail on the left of the canvas. Topology shows the canvas alone; a

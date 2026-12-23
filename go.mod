@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/google/uuid v1.6.0
-	github.com/jaab-tech/fluxrig v0.19.1
+	github.com/jaab-tech/fluxrig v0.20.0
 	github.com/nats-io/nats-server/v2 v2.15.4
 	github.com/nats-io/nats.go v1.56.0
 	github.com/stretchr/testify v1.12.1

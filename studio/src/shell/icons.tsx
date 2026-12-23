@@ -71,6 +71,7 @@ export function TapsIcon(props: IconProps) {
   );
 }
 
+// A frame of bytes over the fields read from it.
 // A gauge with its needle.
 export function RunsIcon(props: IconProps) {
   return (

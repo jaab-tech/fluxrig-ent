@@ -496,7 +496,7 @@ func SchemaJSON() string {
       "additionalProperties": {
         "type": "object",
         "properties": {
-          "spec": {"type": "string", "description": "Spec store reference, e.g. iso8583-v87-ascii:v3.1.1"},
+          "spec": {"type": "string", "description": "Spec store reference, e.g. iso8583-v87-ascii:v3.1.2"},
           "seed": {"type": "integer", "description": "Deterministic generation seed"},
           "duration": {"type": "string"},
           "warmup": {"type": "string"},

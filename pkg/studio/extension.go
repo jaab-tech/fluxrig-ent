@@ -13,6 +13,7 @@ package studio
 
 import (
 	"fmt"
+	"io/fs"
 	"net/http"
 	"strings"
 
@@ -38,6 +39,11 @@ type Options struct {
 	// a reader of the same gear then gets no records from it. A binary that
 	// shows synthetic data to readers on purpose sets it.
 	ReadersSeeClear bool
+	// Web is a build of Studio to serve instead of the one embedded here: a
+	// binary that builds Studio's source with its own plug-ins (see
+	// studio/src/plugins) passes its build. It needs an index.html at its
+	// root. Nil serves the embedded build.
+	Web fs.FS
 }
 
 func (o Options) validate() error {
@@ -49,6 +55,11 @@ func (o Options) validate() error {
 	}
 	if o.GuideLabel != "" && o.GuideURL == "" {
 		return fmt.Errorf("studio: a guide label needs a guide URL")
+	}
+	if o.Web != nil {
+		if _, err := fs.Stat(o.Web, "index.html"); err != nil {
+			return fmt.Errorf("studio: the build given in Web has no index.html: %w", err)
+		}
 	}
 	return nil
 }

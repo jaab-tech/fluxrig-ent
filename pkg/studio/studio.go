@@ -57,6 +57,16 @@ const (
 // after an upgrade or behind a balancer during a rolling upgrade.
 const VersionMeta = "fluxrig-version"
 
+// StudioVersionMeta names the meta element that carries Studio's own release,
+// the version of fluxrig-ent that built it. The fluxrig version does not name
+// it: the two are released on their own lines.
+const StudioVersionMeta = "fluxrig-studio-version"
+
+// Version is the release of fluxrig-ent this binary was built from, such as
+// v0.3.1. The build sets it from the VERSION file; a build that does not
+// leaves it empty, and the page then names Studio by its commit.
+var Version string
+
 // Handler serves Studio's files under Prefix, with the default options.
 func Handler() http.Handler { return HandlerWith(Options{}) }
 
@@ -66,10 +76,14 @@ func Handler() http.Handler { return HandlerWith(Options{}) }
 // missing file under assets/ is a 404: the page is not a script. The page is
 // never cached, so a Mixer that is upgraded serves its own Studio at once.
 func HandlerWith(opts Options) http.Handler {
-	web, err := fs.Sub(webFiles, "web")
-	if err != nil {
-		// web is embedded at build time; a missing directory is a broken build.
-		panic("studio: the embedded build is missing: " + err.Error())
+	web := opts.Web
+	if web == nil {
+		var err error
+		web, err = fs.Sub(webFiles, "web")
+		if err != nil {
+			// web is embedded at build time; a missing directory is a broken build.
+			panic("studio: the embedded build is missing: " + err.Error())
+		}
 	}
 	files := http.FileServer(http.FS(web))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +126,9 @@ func serveIndex(w http.ResponseWriter, web fs.FS, opts Options) {
 		return
 	}
 	meta := `<meta name="` + VersionMeta + `" content="` + html.EscapeString(version.String()) + `">`
+	if Version != "" {
+		meta += `<meta name="` + StudioVersionMeta + `" content="` + html.EscapeString(Version) + `">`
+	}
 	if opts.SignInURL != "" {
 		meta += `<meta name="` + SignInMeta + `" content="` + html.EscapeString(opts.SignInURL) + `">`
 	}

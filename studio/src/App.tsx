@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { SignIn } from './screens/SignIn';
 import { SpecReference } from './screens/SpecReference';
 import { TrafficSheet } from './traffic/Traffic';
+import { pluginSections } from './plugins';
 import { SessionProvider, useCanWrite, useSession } from './session/SessionProvider';
 import { NeedsWrite } from './shell/NeedsWrite';
 import { Shell } from './shell/Shell';
@@ -98,6 +99,10 @@ function Gate() {
         <Route path="mixer" element={<MixerPage />} />
         <Route path="audit" element={writer(<AuditPage />)} />
         <Route path="audit/:seq" element={writer(<OldAuditAddress />)} />
+        {/* The pages of the plug-ins this build was made with. */}
+        {pluginSections().flatMap((p) =>
+          p.routes.map((r) => <Route key={r.path} path={r.path} element={p.writer ? writer(r.element) : r.element} />),
+        )}
         <Route path="*" element={<Navigate to="/topology" replace />} />
       </Route>
     </Routes>

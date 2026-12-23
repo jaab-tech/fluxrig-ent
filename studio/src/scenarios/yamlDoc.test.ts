@@ -20,14 +20,14 @@ gears:
       active_test_case: "smoke"   # the default
       test_cases:
         smoke:                    # a few messages
-          spec: "iso8583-v87-ascii:v3.1.1"
+          spec: "iso8583-v87-ascii:v3.1.2"
           seed: 7
           rate_tps: 10
           mix:
             - { use: "auth", weight: 8 }
             - { use: "reversal", weight: 2 }
         soak:
-          spec: "iso8583-v87-ascii:v3.1.1"
+          spec: "iso8583-v87-ascii:v3.1.2"
           rate_tps: 200
       targets:
         - { name: "t1", gear_name: "src", kind: "source" }
@@ -100,7 +100,7 @@ describe('yamlDoc', () => {
     const out = edit(SCENARIO, (c) => delete c.smoke, { active: 'soak' });
     expect(Object.keys(getTestCases(parseScenario(out), 1))).toEqual(['soak']);
     expect(out).not.toContain('# a few messages');
-    expect(out).toContain('        soak:\n          spec: "iso8583-v87-ascii:v3.1.1"\n          rate_tps: 200\n');
+    expect(out).toContain('        soak:\n          spec: "iso8583-v87-ascii:v3.1.2"\n          rate_tps: 200\n');
   });
 
   it('writes a test case again only when its shape changed, and not the others', () => {
@@ -108,9 +108,9 @@ describe('yamlDoc', () => {
       c.smoke.mix = [{ use: 'auth', weight: 10 }];
       delete c.smoke.seed;
     });
-    expect(getTestCases(parseScenario(out), 1).smoke).toEqual({ spec: 'iso8583-v87-ascii:v3.1.1', rate_tps: 10, mix: [{ use: 'auth', weight: 10 }] });
+    expect(getTestCases(parseScenario(out), 1).smoke).toEqual({ spec: 'iso8583-v87-ascii:v3.1.2', rate_tps: 10, mix: [{ use: 'auth', weight: 10 }] });
     // The other case, the other gear and the targets are exactly as they were.
-    for (const kept of ['        soak:\n          spec: "iso8583-v87-ascii:v3.1.1"\n          rate_tps: 200\n', '    config: { valet: { store: memory } }', '# The load generator', '        - { name: "t1", gear_name: "src", kind: "source" }']) {
+    for (const kept of ['        soak:\n          spec: "iso8583-v87-ascii:v3.1.2"\n          rate_tps: 200\n', '    config: { valet: { store: memory } }', '# The load generator', '        - { name: "t1", gear_name: "src", kind: "source" }']) {
       expect(out).toContain(kept);
     }
   });

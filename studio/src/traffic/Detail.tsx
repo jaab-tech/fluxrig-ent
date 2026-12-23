@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 
 import { When } from '../components/time';
+import { PLUGINS } from '../plugins';
 import { when } from '../runs/format';
 import { diagLines, fieldLabel, gap, hexRows, roundTrip, type Pairs, type TrafficField, type TrafficHop, type TrafficRecord, type Tracked } from './data';
 import { handOff, heldOf, messagePath, scenarioPath } from './handoff';
@@ -31,12 +32,18 @@ export function Detail({
   onSelect,
   whole = false,
   onExpand,
+  decoded,
 }: {
   t: Tracked;
   pairing: Pairs;
   onSelect: (seq: number) => void;
   whole?: boolean;
   onExpand?: () => void;
+  // decoded is a message read outside any gear, such as by a plug-in that
+  // reads a frame it is given: it has no gear, Rack, time or reply to show.
+  // partial says the spec read only part of it, so the fields after the
+  // failure are unknown, not missing.
+  decoded?: { partial: boolean };
 }) {
   const { rec } = t;
   const spec = useSpec(rec.named ? rec.spec_hash : undefined);
@@ -49,8 +56,9 @@ export function Detail({
   // A rule with a condition applies only when the condition holds, which the
   // Studio does not evaluate: those are listed with their condition, not
   // reported as missing.
-  const expected = (msg?.fields ?? []).filter((m) => m.usage === 'mandatory' && !m.when && !present.has(m.de));
-  const conditional = (msg?.fields ?? []).filter((m) => m.usage === 'mandatory' && m.when && !present.has(m.de));
+  const judged = decoded?.partial ? [] : (msg?.fields ?? []);
+  const expected = judged.filter((m) => m.usage === 'mandatory' && !m.when && !present.has(m.de));
+  const conditional = judged.filter((m) => m.usage === 'mandatory' && m.when && !present.has(m.de));
   const forbidden = (msg?.fields ?? []).filter((m) => m.usage === 'forbidden' && !m.when && present.has(m.de));
   const selectedField = fields.find((f) => fieldKey(f) === chosen);
   const mtiName = (code: string) => (spec?.messages[code]?.name ? `${code} ${spec.messages[code].name}` : code);
@@ -90,18 +98,22 @@ export function Detail({
       </div>
       {msg?.meaning ? <p className="text-sm">{msg.meaning}</p> : null}
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
-        <dt className="text-base-content/70">Gear</dt>
-        <dd>
-          {rec.gear}, {rec.direction === 'in' ? 'received on' : 'emitted on'} {rec.port}
-        </dd>
-        <dt className="text-base-content/70">Rack</dt>
-        <dd>{rec.rack}</dd>
-        <dt className="text-base-content/70">Time</dt>
-        <dd>
-          <When at={rec.time} />
-        </dd>
-        <dt className="text-base-content/70">Message ID</dt>
-        <dd className="font-mono text-xs break-all">{rec.msg_id}</dd>
+        {decoded ? null : (
+          <>
+            <dt className="text-base-content/70">Gear</dt>
+            <dd>
+              {rec.gear}, {rec.direction === 'in' ? 'received on' : 'emitted on'} {rec.port}
+            </dd>
+            <dt className="text-base-content/70">Rack</dt>
+            <dd>{rec.rack}</dd>
+            <dt className="text-base-content/70">Time</dt>
+            <dd>
+              <When at={rec.time} />
+            </dd>
+            <dt className="text-base-content/70">Message ID</dt>
+            <dd className="font-mono text-xs break-all">{rec.msg_id}</dd>
+          </>
+        )}
         {rec.made ? (
           <>
             <dt className="text-base-content/70">Made</dt>
@@ -150,7 +162,7 @@ export function Detail({
             </dd>
           </>
         ) : null}
-        {rec.scenario_urn || whole ? (
+        {!decoded && (rec.scenario_urn || whole) ? (
           <>
             <dt className="text-base-content/70">Scenario</dt>
             <dd>
@@ -168,13 +180,19 @@ export function Detail({
           <>
             <dt className="text-base-content/70">Spec</dt>
             <dd>
-              <Link
-                className="link"
-                to={`/spec/${encodeURIComponent(rec.gear)}`}
-                title={`The protocol reference of the spec that ${rec.gear} uses now`}
-              >
-                {rec.spec_id} {rec.spec_version}
-              </Link>
+              {decoded ? (
+                <span>
+                  {rec.spec_id} {rec.spec_version}
+                </span>
+              ) : (
+                <Link
+                  className="link"
+                  to={`/spec/${encodeURIComponent(rec.gear)}`}
+                  title={`The protocol reference of the spec that ${rec.gear} uses now`}
+                >
+                  {rec.spec_id} {rec.spec_version}
+                </Link>
+              )}
               {whole && rec.spec_hash ? (
                 <span className="block font-mono text-xs break-all text-base-content/70" title="The hash of the spec bytes that decoded the message">
                   {rec.spec_hash}
@@ -233,7 +251,7 @@ export function Detail({
               ))}
             </dd>
           </>
-        ) : rec.flow === 'request' && msg?.pairs_with ? (
+        ) : !decoded && rec.flow === 'request' && msg?.pairs_with ? (
           <>
             <dt className="text-base-content/70">Answered by</dt>
             <dd className="text-base-content/70">No {mtiName(msg.pairs_with)} seen yet.</dd>
@@ -340,13 +358,16 @@ export function Detail({
       ) : null}
       {/* The raw frame is long and read less often than the fields, so it starts closed. Its summary says its size or why it is not there. */}
       {rec.raw_hex ? (
-        <Section
-          title="Raw frame"
-          collapsible
-          summary={`${Math.floor(rec.raw_hex.length / 2)} bytes`}
-          plain={rec.raw_hex.toLowerCase()}
-          pretty={{ text: hexRows(rec.raw_hex).map((r) => `${r.offset}  ${r.bytes.padEnd(47)}  ${r.text}`).join('\n') }}
-        />
+        <>
+          <Section
+            title="Raw frame"
+            collapsible
+            summary={`${Math.floor(rec.raw_hex.length / 2)} bytes`}
+            plain={rec.raw_hex.toLowerCase()}
+            pretty={{ text: hexRows(rec.raw_hex).map((r) => `${r.offset}  ${r.bytes.padEnd(47)}  ${r.text}`).join('\n') }}
+          />
+          {decoded ? null : <RecordActions rec={rec} />}
+        </>
       ) : (
         <details className="group">
           <summary className={SUMMARY}>
@@ -365,6 +386,20 @@ export function Detail({
       )}
       <Envelope rec={rec} />
     </article>
+  );
+}
+
+// RecordActions are the controls the plug-ins of the build add under the raw
+// frame of a record a gear saw. The ent build has none.
+export function RecordActions({ rec }: { rec: TrafficRecord }) {
+  const actions = PLUGINS.flatMap((p) => p.recordActions ?? []);
+  if (actions.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-3 text-sm print:hidden">
+      {actions.map((action, i) => (
+        <Fragment key={i}>{action(rec)}</Fragment>
+      ))}
+    </div>
   );
 }
 

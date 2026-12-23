@@ -5,6 +5,25 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ThemeProvider } from '../theme/ThemeProvider';
+
+// A plug-in that offers an action for an ISO 8583 spec only, as one that reads
+// messages would.
+vi.mock('../plugins', async () => {
+  const { Link } = await import('react-router');
+  return {
+    PLUGINS: [
+      {
+        name: 'test',
+        specActions: [
+          (spec: { kind?: string; urn?: string }) =>
+            spec.kind === 'iso8583' ? (
+              <Link to={`/plugged?${new URLSearchParams({ spec: spec.urn ?? '' }).toString()}`}>{`Act on ${spec.urn ?? ''}`}</Link>
+            ) : null,
+        ],
+      },
+    ],
+  };
+});
 import { compareTags, specHeader, specWithVersion } from './data';
 import { SpecDetail } from './SpecDetail';
 import { SpecEditor } from './SpecEditor';
@@ -43,6 +62,7 @@ function mixer() {
       tag,
       urn: key,
       hash: (spec ? 'a' : 'c').repeat(64),
+      kind: spec ? 'iso8583' : 'data',
       latest: key === 'ref:v1.10.0' || key === 'billers:v1',
       title: spec ? 'Reference (ASCII)' : undefined,
       protocol: spec ? 'iso8583' : undefined,
@@ -195,6 +215,18 @@ describe('the specs', () => {
     expect(screen.queryByTitle('Reference of ref:v1.10.0')).toBeNull();
     const asked = server.calls.filter((c) => c.path.endsWith('/doc') && c.query === '?format=markdown&scope=complete').map((c) => c.path);
     expect(asked.sort()).toEqual(['/api/v1/specs/ref/v1.10.0/doc', '/api/v1/specs/ref/v1.2.0/doc']);
+  });
+
+  it('shows the actions a plug-in adds for the version shown, where the plug-in offers one', async () => {
+    at('/specs/ref?v=v1.2.0');
+    const link = await screen.findByRole('link', { name: 'Act on ref:v1.2.0' });
+    expect(link.getAttribute('href')).toBe('/plugged?spec=ref%3Av1.2.0');
+  });
+
+  it('shows no action where the plug-in offers none', async () => {
+    at('/specs/billers');
+    await screen.findByRole('table', { name: 'Versions of the spec' });
+    expect(screen.queryByRole('link', { name: /^Act on/ })).toBeNull();
   });
 
   it('says why lookup data has no reference', async () => {

@@ -69,9 +69,11 @@ describe('the taps page', () => {
     );
     const table = await screen.findByRole('table', { name: 'Taps' });
     await waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
+    // The stored records and the open taps come from two requests: the rows
+    // can show before the taps do, so wait for the open tap as well.
+    await waitFor(() => expect(within(within(table).getAllByRole('row')[1]).getByText('TAP')).toBeTruthy());
     const [, inRow, outRow] = within(table).getAllByRole('row');
     expect(inRow.textContent).toContain('rack-1/codec.in');
-    expect(within(inRow).getByText('TAP')).toBeTruthy();
     expect(within(inRow).getByText('2')).toBeTruthy();
     expect(inRow.textContent).toContain('masked');
     expect(outRow.textContent).toContain('closed');

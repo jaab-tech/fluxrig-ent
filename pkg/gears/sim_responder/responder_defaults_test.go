@@ -57,3 +57,52 @@ func TestResponder_ConfigOverridesTheSpecKeyByKey(t *testing.T) {
 func TestDefaultConfigCarriesNoHiddenResponse(t *testing.T) {
 	assert.Empty(t, DefaultConfig().Default)
 }
+
+// overLimit is the authorization the reference spec's first responder rule
+// declines: an amount over 1,000,000.
+func overLimit() *fluxmsg.FluxMsg {
+	m := authRequest()
+	m.Data["iso8583.field.4"] = "2000000"
+	return m
+}
+
+// With no rules in the gear's configuration, the responder applies the spec's
+// own responder rules: over the limit is a decline the protocol defines.
+func TestResponder_AppliesTheSpecsRulesWhenConfigHasNone(t *testing.T) {
+	r := NewResponder(createTestSpec(t), createTestFieldMeta(t), Config{Delay: "10ms"}, &mockIDGenerator{})
+	r.SetLogger(quietLogger())
+	require.NoError(t, r.Validate())
+
+	resp, err := r.ProcessRequest(context.Background(), overLimit())
+	require.NoError(t, err)
+	assert.Equal(t, "51", getRespField(resp, "iso8583.field.39"), "the spec's rule for an amount over the limit")
+
+	resp, err = r.ProcessRequest(context.Background(), authRequest())
+	require.NoError(t, err)
+	assert.Equal(t, "00", getRespField(resp, "iso8583.field.39"), "no rule holds, so the default answers")
+}
+
+// Rules in the configuration replace the spec's as a whole: the spec's case
+// does not reappear behind them.
+func TestResponder_ConfiguredRulesReplaceTheSpecsRules(t *testing.T) {
+	cfg := Config{Delay: "10ms", Rules: []ResponderRule{
+		{Name: "Small", When: "field(4) < 100", Set: map[string]string{"39": "13"}},
+	}}
+	r := NewResponder(createTestSpec(t), createTestFieldMeta(t), cfg, &mockIDGenerator{})
+	r.SetLogger(quietLogger())
+
+	resp, err := r.ProcessRequest(context.Background(), overLimit())
+	require.NoError(t, err)
+	assert.Equal(t, "00", getRespField(resp, "iso8583.field.39"), "the spec's over-limit rule is replaced")
+}
+
+// An empty list written in the configuration means no rules at all.
+func TestResponder_AnEmptyRuleListTurnsTheSpecsRulesOff(t *testing.T) {
+	cfg := Config{Delay: "10ms", RulesWritten: true}
+	r := NewResponder(createTestSpec(t), createTestFieldMeta(t), cfg, &mockIDGenerator{})
+	r.SetLogger(quietLogger())
+
+	resp, err := r.ProcessRequest(context.Background(), overLimit())
+	require.NoError(t, err)
+	assert.Equal(t, "00", getRespField(resp, "iso8583.field.39"))
+}

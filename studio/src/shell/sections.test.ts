@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { closeTo, sectionOf, sheetOpen } from './sections';
+import { closeTo, isWriterSection, sectionList, sectionOf, sectionsFor, sheetOpen } from './sections';
 
 describe('what an address opens', () => {
   it.each([
@@ -25,5 +25,42 @@ describe('what an address opens', () => {
     expect(sectionOf(path)).toBe(section);
     expect(sheetOpen(path)).toBe(sheet);
     expect(closeTo(path)).toBe(close);
+  });
+});
+
+describe('the sections a plug-in adds', () => {
+  const Icon = () => null;
+  const plugins = [
+    {
+      name: 'test',
+      sections: [
+        { id: 'decode', label: 'Decode', hint: 'Read a message', icon: Icon, after: 'taps', routes: [] },
+        { id: 'billing', label: 'Billing', hint: 'What the account costs', icon: Icon, writer: true, routes: [] },
+        { id: 'traffic', label: 'Another traffic', hint: 'A clash', icon: Icon, routes: [] },
+      ],
+    },
+  ];
+
+  it('places each after the section it names, or last, and keeps a built-in id for the built-in section', () => {
+    const list = sectionList(plugins);
+    const ids = list.map((s) => s.id);
+    expect(ids.slice(0, 3)).toEqual(['traffic', 'taps', 'decode']);
+    expect(ids.at(-1)).toBe('billing');
+    expect(list.find((s) => s.id === 'traffic')?.label).toBe('Traffic');
+    expect(ids.filter((id) => id === 'traffic')).toHaveLength(1);
+  });
+
+  it('opens their addresses in the sheet, and keeps a reader out of a writer section', () => {
+    const list = sectionList(plugins);
+    expect(sectionOf('/decode', list)).toBe('decode');
+    expect(sheetOpen('/decode', list)).toBe(true);
+    expect(closeTo('/decode/abc', list)).toBe('/decode');
+    expect(isWriterSection('billing', list)).toBe(true);
+    expect(sectionsFor(false, list).map((s) => s.id)).not.toContain('billing');
+  });
+
+  it('are none in the ent build', () => {
+    expect(sectionList().map((s) => s.id)).not.toContain('decode');
+    expect(sectionOf('/decode')).toBeNull();
   });
 });

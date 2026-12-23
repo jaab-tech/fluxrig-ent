@@ -14,7 +14,7 @@ gears:
     type: sim_source
     deploy: traffic-node-01
     config:
-      spec: iso8583-v87-ascii:v3.1.1
+      spec: iso8583-v87-ascii:v3.1.2
       seed: 20261215
       trigger: on_load
       rate:
@@ -32,17 +32,17 @@ gears:
   - name: encode-request
     type: codec_iso8583
     deploy: traffic-node-01
-    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "encode" }
+    config: { spec_path: "iso8583-v87-ascii:v3.1.2", direction: "encode" }
   - name: decode-request
     type: codec_iso8583
     deploy: traffic-node-01
-    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "decode" }
+    config: { spec_path: "iso8583-v87-ascii:v3.1.2", direction: "decode" }
 
   - name: issuer
     type: sim_responder
     deploy: traffic-node-01
     config:
-      spec: iso8583-v87-ascii:v3.1.1
+      spec: iso8583-v87-ascii:v3.1.2
       trigger: on_load
       delay: 5ms
       default:
@@ -52,11 +52,11 @@ gears:
   - name: encode-reply
     type: codec_iso8583
     deploy: traffic-node-01
-    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "encode" }
+    config: { spec_path: "iso8583-v87-ascii:v3.1.2", direction: "encode" }
   - name: decode-reply
     type: codec_iso8583
     deploy: traffic-node-01
-    config: { spec_path: "iso8583-v87-ascii:v3.1.1", direction: "decode" }
+    config: { spec_path: "iso8583-v87-ascii:v3.1.2", direction: "decode" }
 
   # The replies end here.
   - name: sink

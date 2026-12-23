@@ -9,7 +9,13 @@ import react from '@vitejs/plugin-react';
 import license from 'rollup-plugin-license';
 import { defineConfig } from 'vitest/config';
 
-const outDir = fileURLToPath(new URL('../pkg/studio/web', import.meta.url));
+// A binary that adds to Studio builds this source with its own plug-ins:
+// STUDIO_PLUGINS names its list (a module under src/, default export a
+// StudioPlugin[]), and STUDIO_OUT_DIR where its build goes. Without them the
+// build has no plug-in and goes into the Go package that embeds it.
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+const plugins = process.env.STUDIO_PLUGINS ? here(process.env.STUDIO_PLUGINS) : here('./src/plugins/none.ts');
+const outDir = process.env.STUDIO_OUT_DIR ?? here('../pkg/studio/web');
 
 // calm-diagram and the CALM types are the vendored source, imported through
 // these aliases (see third_party/finos-calm/UPSTREAM.md). tsconfig.json maps
@@ -68,6 +74,7 @@ export default defineConfig({
     alias: {
       '@finos/calm-diagram': calm('calm-diagram/src/index.ts'),
       '@finos/calm-models/types': fileURLToPath(new URL('./src/vendor/calm-models-types.ts', import.meta.url)),
+      '@studio-plugins': plugins,
     },
   },
   plugins: [

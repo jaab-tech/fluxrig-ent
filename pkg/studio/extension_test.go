@@ -16,6 +16,7 @@ import (
 	"log/slog"
 	"net/http/httptest"
 	"testing"
+	"testing/fstest"
 
 	"github.com/stretchr/testify/require"
 
@@ -67,6 +68,24 @@ func TestThePageCarriesTheVersionThatServedIt(t *testing.T) {
 	require.Contains(t, rec.Body.String(), `<meta name="`+VersionMeta+`" content="`+html.EscapeString(version.String())+`">`)
 }
 
+// The page names Studio's own release when the build set it, and carries no
+// such element when it did not.
+func TestThePageCarriesStudiosOwnRelease(t *testing.T) {
+	page := func() string {
+		rec := httptest.NewRecorder()
+		Handler().ServeHTTP(rec, httptest.NewRequest("GET", Prefix+"topology", nil))
+		return rec.Body.String()
+	}
+	saved := Version
+	t.Cleanup(func() { Version = saved })
+
+	Version = ""
+	require.NotContains(t, page(), StudioVersionMeta)
+
+	Version = "v0.3.1"
+	require.Contains(t, page(), `<meta name="`+StudioVersionMeta+`" content="v0.3.1">`)
+}
+
 // A sign-in URL that leaves the Mixer's origin is refused, so the page never
 // sends a browser to another site.
 func TestASignInURLOfAnotherOriginIsRefused(t *testing.T) {
@@ -96,4 +115,30 @@ func TestTheGuideIsInThePage(t *testing.T) {
 		_, err := Extension(bad)
 		require.Error(t, err, "%+v", bad)
 	}
+}
+
+// A binary that builds Studio with its own plug-ins serves its build instead
+// of the embedded one, with the same headers and the same meta elements. A
+// build with no page is refused.
+func TestABuildGivenInWebIsServedInsteadOfTheEmbeddedOne(t *testing.T) {
+	web := fstest.MapFS{
+		"index.html":      {Data: []byte("<!doctype html><html><head></head><body>plug-in build</body></html>")},
+		"assets/extra.js": {Data: []byte("export {}")},
+	}
+	h := HandlerWith(Options{Web: web})
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", Prefix+"decode", nil))
+	require.Equal(t, 200, rec.Code)
+	require.Contains(t, rec.Body.String(), "plug-in build", "a route of the client gets the given page")
+	require.Contains(t, rec.Body.String(), `name="fluxrig-version"`, "the page still carries the version")
+	require.NotEmpty(t, rec.Header().Get("Content-Security-Policy"))
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", Prefix+"assets/extra.js", nil))
+	require.Equal(t, 200, rec.Code)
+	require.Equal(t, "export {}", rec.Body.String())
+
+	_, err := Extension(Options{Web: fstest.MapFS{"assets/a.js": {Data: []byte("x")}}})
+	require.ErrorContains(t, err, "no index.html")
 }
