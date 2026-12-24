@@ -356,19 +356,25 @@ describe('the canvas and what opens over it', () => {
     at('/topology');
     render(<App />);
     const rail = await screen.findByRole('navigation', { name: 'Screens' });
-    // Icons alone at first: the names are tooltips, not text, and each says what its screen shows.
-    expect(within(rail).queryByText('Scenarios')).toBeNull();
-    expect(within(rail).getByRole('link', { name: 'Scenarios' }).getAttribute('title')).toBe(
-      'Scenarios: each scenario, with its latest version and the one that is active',
-    );
+    // Icons alone at first: each shows its name in a tooltip beside the rail, with what its screen shows.
+    const scenarios = within(rail).getByRole('link', { name: 'Scenarios' });
+    const tooltip = within(scenarios.parentElement!).getByRole('tooltip');
+    expect(tooltip.textContent).toBe('ScenariosEach scenario, with its latest version and the one that is active');
+    expect(scenarios.getAttribute('title')).toBeNull();
+    expect(within(rail).getAllByRole('tooltip')).toHaveLength(within(rail).getAllByRole('link').length + 1);
 
     await user.click(within(rail).getByRole('button', { name: 'Expand the menu' }));
     for (const name of ['Topology', 'Scenarios', 'Runs', 'Audit']) expect(within(rail).getByText(name)).toBeTruthy();
+    // Expanded, the name is on the row: no tooltips, and the title keeps the hint.
+    expect(within(rail).queryAllByRole('tooltip')).toHaveLength(0);
+    expect(within(rail).getByRole('link', { name: 'Scenarios' }).getAttribute('title')).toBe(
+      'Scenarios: each scenario, with its latest version and the one that is active',
+    );
     expect(within(rail).getByRole('button', { name: 'Collapse the menu' }).getAttribute('aria-pressed')).toBe('true');
     expect(window.localStorage.getItem('fluxrig.studio.rail.expanded')).toBe('true');
 
     await user.click(within(rail).getByRole('button', { name: 'Collapse the menu' }));
-    expect(within(rail).queryByText('Scenarios')).toBeNull();
+    expect(within(rail).queryByText('Scenarios', { selector: '.truncate' })).toBeNull();
     expect(window.localStorage.getItem('fluxrig.studio.rail.expanded')).toBe('false');
   });
 

@@ -2,6 +2,20 @@
 
 # Changelog
 
+## [v0.4.1] - 2026-12-23
+
+### Added
+
+- **Studio names each screen on the collapsed rail.** With the rail
+  collapsed, each icon shows its name and what its screen shows beside the
+  rail, at once, on hover and on keyboard focus. Expanded, the row carries
+  the name and its title keeps the longer hint.
+
+### Changed
+
+- **The README points to the live demo.** It links demo.fluxrig.org, where
+  Studio runs on a live scenario, and the showcase tutorial.
+
 ## [v0.4.0] - 2026-12-23
 
 ### Added
