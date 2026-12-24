@@ -23,6 +23,13 @@ gears to third parties as a product, a service, or a hosted offering, needs a
 commercial licence. Each release converts to Apache 2.0 four years after it
 ships; the date is in the licence file, not a promise.
 
+**See it running.** [demo.fluxrig.org](https://demo.fluxrig.org) runs fluxrig
+Studio on a live scenario: each new Bitcoin transaction becomes ISO 8583
+messages that a switch and an issuer exchange. You read the topology, the
+traffic, every decoded message, the scenario and the specs. The demo only
+reads, and you sign in with Google or a link by email. The
+[showcase tutorial](https://fluxrig.org/docs/tutorials/showcase) walks through it.
+
 ## Gears
 
 | Gear | Role | Status |
