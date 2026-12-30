@@ -610,7 +610,7 @@ THE SOFTWARE.
 ---
 
 Name: @codemirror/view
-Version: 6.44.3
+Version: 6.44.5
 License: MIT
 Private: false
 Description: DOM view component for the CodeMirror code editor

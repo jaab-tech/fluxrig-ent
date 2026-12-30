@@ -1,0 +1,5 @@
+# The version and the sha256 of each example the store can hold.
+# Written by: go test ./examples -run TestExampleVersions -update
+scenarios/simulation_demo.yaml 1.0.1 652468921ed79270858e9e078dcfc6c6e4bf9992ebaeb55be2c22e5a1135142f
+showcase/scenarios/showcase.yaml 2.3.0 0d87a9767c1a0eaf8d82e74a11dd11561c46041de98da44fa5500a3dce3e3584
+showcase/specs/showcase.yaml 2.0.0 59a1af1cc149a9dcec2f2a19abeaea5ae717e4e0d9deb6cf28266fac76c92c2a

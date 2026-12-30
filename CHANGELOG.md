@@ -2,6 +2,22 @@
 
 # Changelog
 
+## [v0.4.2] - 2026-12-29
+
+### Added
+
+- **A changed example needs a new version.** `examples/versions.lock`
+  records the version and the hash of each example scenario and of the
+  showcase spec and scenario, and a test fails when an example changes and
+  its version does not. A store refuses other bytes under a version it
+  already holds.
+
+### Fixed
+
+- **`simulation_demo` changed under its old version.** It moved to the
+  reference spec v3.1.2 in v0.4.0 and changed in v0.3.0, and kept 1.0.0.
+  A store that held an earlier 1.0.0 refused it with 409. It is now 1.0.1.
+
 ## [v0.4.1] - 2026-12-23
 
 ### Added
