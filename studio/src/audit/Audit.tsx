@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Navigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 
 import { api, describeError } from '../api/client';
 import type { components } from '../api/schema';
@@ -220,6 +220,9 @@ export function AuditPage() {
         description="The signed record of what each session did. A record appears once the Mixer has sealed it."
         actions={
           <>
+          <Link className="btn btn-sm btn-ghost" to="/audit/controls" title="What the trail does for the FINOS Common Cloud Controls">
+            Controls
+          </Link>
           <button type="button" className="btn btn-sm btn-ghost" onClick={refresh} title="Read the trail again. Each read is recorded too.">
             Refresh
           </button>

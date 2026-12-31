@@ -2,6 +2,26 @@
 
 # Changelog
 
+## [v0.5.0] - 2026-12-31
+
+### Added
+
+- **The controls of the audit trail in Studio.** Audit has a Controls page:
+  what the trail does for each control of the FINOS Common Cloud Controls
+  that concerns it, and who is responsible for it. Evaluate verifies the
+  chain and shows what holds and what is missing, and Download saves the
+  result as CALM control evaluation decorators. The trail records each
+  evaluation.
+
+### Changed
+
+- **Studio reads the protocol of a socket from its CALM interface.** The
+  engine now writes the CALM document for CALM 1.4, where the protocol is
+  on an interface of a node and not on the relationship. The topology
+  page shows the protocol of the socket interface that a relationship
+  names (TCP, TLS or mTLS), and still reads a document that has it on the
+  relationship.
+
 ## [v0.4.2] - 2026-12-29
 
 ### Added

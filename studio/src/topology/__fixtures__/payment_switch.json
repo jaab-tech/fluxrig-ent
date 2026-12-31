@@ -1,12 +1,12 @@
 {
-  "$schema": "https://calm.finos.org/release/1.3/meta/calm.json",
+  "$schema": "https://calm.finos.org/release/1.4/meta/calm.json",
   "unique-id": "scenario-payment-switch-two-regions",
   "name": "payment_switch_two_regions",
   "description": "The topology of the fluxrig scenario payment_switch_two_regions, generated from the scenario file.",
   "metadata": {
     "fluxrig": {
       "scenario": "payment_switch_two_regions",
-      "version": "1.0.0"
+      "version": "1.0.1"
     }
   },
   "nodes": [
@@ -15,6 +15,14 @@
       "node-type": "system",
       "name": "Mixer",
       "description": "The control plane: enrollment, scenario deployment and telemetry. Each Rack connects outbound to its embedded bus.",
+      "interfaces": [
+        {
+          "unique-id": "mixer-bus",
+          "type": "bus",
+          "role": "server",
+          "protocol": "NATS"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "kind": "mixer"
@@ -25,7 +33,7 @@
       "unique-id": "zone-region-east",
       "node-type": "network",
       "name": "region: east",
-      "description": "A zone that groups Racks by their label.",
+      "description": "A zone that groups Racks by their placement labels.",
       "metadata": {
         "fluxrig": {
           "kind": "zone"
@@ -36,7 +44,7 @@
       "unique-id": "zone-region-west",
       "node-type": "network",
       "name": "region: west",
-      "description": "A zone that groups Racks by their label.",
+      "description": "A zone that groups Racks by their placement labels.",
       "metadata": {
         "fluxrig": {
           "kind": "zone"
@@ -78,6 +86,55 @@
       "node-type": "service",
       "name": "terminals-east",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "terminals-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "terminals-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "terminals-east-socket",
+          "type": "socket",
+          "role": "server",
+          "protocol": "TCP",
+          "port": 8583,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "port": 8583,
+            "role": "server",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                }
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -86,6 +143,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Terminals",
+            "region": "east"
+          },
           "rack": "rack-east"
         }
       }
@@ -95,6 +156,20 @@
       "node-type": "service",
       "name": "decode-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -111,6 +186,62 @@
       "node-type": "service",
       "name": "conductor-east",
       "description": "A gear of type conductor.",
+      "interfaces": [
+        {
+          "unique-id": "conductor-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "conductor-east-out_scheme_a",
+          "type": "port",
+          "name": "out_scheme_a",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-out_scheme_a2",
+          "type": "port",
+          "name": "out_scheme_a2",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-out_scheme_b",
+          "type": "port",
+          "name": "out_scheme_b",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-in_reply",
+          "type": "port",
+          "name": "in_reply",
+          "direction": "in"
+        },
+        {
+          "unique-id": "conductor-east-out_response",
+          "type": "port",
+          "name": "out_response",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-error",
+          "type": "port",
+          "name": "error",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-out_west",
+          "type": "port",
+          "name": "out_west",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-east-out_response_west",
+          "type": "port",
+          "name": "out_response_west",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "logic",
@@ -127,6 +258,20 @@
       "node-type": "service",
       "name": "encode-scheme-a-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-scheme-a-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-scheme-a-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -143,6 +288,57 @@
       "node-type": "service",
       "name": "uplink-scheme-a-east",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "uplink-scheme-a-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "uplink-scheme-a-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "uplink-scheme-a-east-socket",
+          "type": "socket",
+          "role": "client",
+          "protocol": "TLS",
+          "host": "scheme-a.east.example",
+          "port": 9001,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "host": "scheme-a.east.example",
+            "port": 9001,
+            "role": "client",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                }
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -151,6 +347,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Scheme A",
+            "region": "east"
+          },
           "rack": "rack-east"
         }
       }
@@ -160,6 +360,20 @@
       "node-type": "service",
       "name": "encode-scheme-a2-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-scheme-a2-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-scheme-a2-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -176,6 +390,57 @@
       "node-type": "service",
       "name": "uplink-scheme-a2-east",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "uplink-scheme-a2-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "uplink-scheme-a2-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "uplink-scheme-a2-east-socket",
+          "type": "socket",
+          "role": "client",
+          "protocol": "TLS",
+          "host": "scheme-a-2.east.example",
+          "port": 9001,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "host": "scheme-a-2.east.example",
+            "port": 9001,
+            "role": "client",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                }
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -184,6 +449,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Scheme A, second endpoint",
+            "region": "east"
+          },
           "rack": "rack-east"
         }
       }
@@ -193,6 +462,20 @@
       "node-type": "service",
       "name": "encode-scheme-b-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-scheme-b-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-scheme-b-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -209,6 +492,58 @@
       "node-type": "service",
       "name": "uplink-scheme-b-east",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "uplink-scheme-b-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "uplink-scheme-b-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "uplink-scheme-b-east-socket",
+          "type": "socket",
+          "role": "client",
+          "protocol": "TLS",
+          "host": "scheme-b.east.example",
+          "port": 9002,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "host": "scheme-b.east.example",
+            "port": 9002,
+            "role": "client",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                },
+                "header-bytes": 5
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -217,6 +552,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Scheme B",
+            "region": "east"
+          },
           "rack": "rack-east"
         }
       }
@@ -226,6 +565,20 @@
       "node-type": "service",
       "name": "decode-scheme-a-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-scheme-a-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-scheme-a-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -242,6 +595,20 @@
       "node-type": "service",
       "name": "decode-scheme-b-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-scheme-b-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-scheme-b-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -258,6 +625,20 @@
       "node-type": "service",
       "name": "encode-replies-east",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-replies-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-replies-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -274,6 +655,20 @@
       "node-type": "service",
       "name": "decline-builder-east",
       "description": "A gear of type bento.",
+      "interfaces": [
+        {
+          "unique-id": "decline-builder-east-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decline-builder-east-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "logic",
@@ -290,6 +685,55 @@
       "node-type": "service",
       "name": "terminals-west",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "terminals-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "terminals-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "terminals-west-socket",
+          "type": "socket",
+          "role": "server",
+          "protocol": "TCP",
+          "port": 8583,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "port": 8583,
+            "role": "server",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                }
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -298,6 +742,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Terminals",
+            "region": "west"
+          },
           "rack": "rack-west"
         }
       }
@@ -307,6 +755,20 @@
       "node-type": "service",
       "name": "decode-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -323,6 +785,56 @@
       "node-type": "service",
       "name": "conductor-west",
       "description": "A gear of type conductor.",
+      "interfaces": [
+        {
+          "unique-id": "conductor-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "conductor-west-out_scheme_a",
+          "type": "port",
+          "name": "out_scheme_a",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-west-out_scheme_b",
+          "type": "port",
+          "name": "out_scheme_b",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-west-in_reply",
+          "type": "port",
+          "name": "in_reply",
+          "direction": "in"
+        },
+        {
+          "unique-id": "conductor-west-out_response",
+          "type": "port",
+          "name": "out_response",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-west-error",
+          "type": "port",
+          "name": "error",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-west-out_response_east",
+          "type": "port",
+          "name": "out_response_east",
+          "direction": "out"
+        },
+        {
+          "unique-id": "conductor-west-out_east",
+          "type": "port",
+          "name": "out_east",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "logic",
@@ -339,6 +851,20 @@
       "node-type": "service",
       "name": "encode-scheme-a-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-scheme-a-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-scheme-a-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -355,6 +881,57 @@
       "node-type": "service",
       "name": "uplink-scheme-a-west",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "uplink-scheme-a-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "uplink-scheme-a-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "uplink-scheme-a-west-socket",
+          "type": "socket",
+          "role": "client",
+          "protocol": "TLS",
+          "host": "scheme-a.west.example",
+          "port": 9001,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "host": "scheme-a.west.example",
+            "port": 9001,
+            "role": "client",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                }
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -363,6 +940,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Scheme A",
+            "region": "west"
+          },
           "rack": "rack-west"
         }
       }
@@ -372,6 +953,20 @@
       "node-type": "service",
       "name": "encode-scheme-b-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-scheme-b-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-scheme-b-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -388,6 +983,58 @@
       "node-type": "service",
       "name": "uplink-scheme-b-west",
       "description": "A gear of type io_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "uplink-scheme-b-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "uplink-scheme-b-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        },
+        {
+          "unique-id": "uplink-scheme-b-west-socket",
+          "type": "socket",
+          "role": "client",
+          "protocol": "TLS",
+          "host": "scheme-b.west.example",
+          "port": 9002,
+          "message-specification": {
+            "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+            "version": "3.1.2",
+            "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+            "media-type": "application/yaml",
+            "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+          },
+          "definition-url": "https://fluxrig.org/schemas/calm/iso8583-tcp.json",
+          "config": {
+            "host": "scheme-b.west.example",
+            "port": 9002,
+            "role": "client",
+            "protocol": {
+              "name": "ISO 8583",
+              "framing": {
+                "length-prefix": {
+                  "bytes": 2,
+                  "encoding": "binary"
+                },
+                "header-bytes": 5
+              },
+              "message-specification": {
+                "url": "https://raw.githubusercontent.com/jaab-tech/fluxrig/v0.20.3/examples/specs/iso8583-v87-ascii.yaml",
+                "version": "3.1.2",
+                "sha256": "4eab921ceb6f6ba1c09b53ade12612d7bae26b6bdd199dc4bb12e3a5d53d677d",
+                "media-type": "application/yaml",
+                "format": "https://fluxrig.org/schemas/spec.core.schema.json"
+              }
+            }
+          }
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "io",
@@ -396,6 +1043,10 @@
           "gear_type": "io_iso8583",
           "io": true,
           "kind": "gear",
+          "labels": {
+            "name": "Scheme B",
+            "region": "west"
+          },
           "rack": "rack-west"
         }
       }
@@ -405,6 +1056,20 @@
       "node-type": "service",
       "name": "decode-scheme-a-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-scheme-a-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-scheme-a-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -421,6 +1086,20 @@
       "node-type": "service",
       "name": "decode-scheme-b-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "decode-scheme-b-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decode-scheme-b-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -437,6 +1116,20 @@
       "node-type": "service",
       "name": "encode-replies-west",
       "description": "A gear of type codec_iso8583.",
+      "interfaces": [
+        {
+          "unique-id": "encode-replies-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "encode-replies-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "codec",
@@ -453,6 +1146,20 @@
       "node-type": "service",
       "name": "decline-builder-west",
       "description": "A gear of type bento.",
+      "interfaces": [
+        {
+          "unique-id": "decline-builder-west-in",
+          "type": "port",
+          "name": "in",
+          "direction": "in"
+        },
+        {
+          "unique-id": "decline-builder-west-out",
+          "type": "port",
+          "name": "out",
+          "direction": "out"
+        }
+      ],
       "metadata": {
         "fluxrig": {
           "category": "logic",
@@ -467,8 +1174,8 @@
     {
       "unique-id": "external-terminals-east",
       "node-type": "actor",
-      "name": "External clients (:8583)",
-      "description": "Dial terminals-east over one bidirectional socket each",
+      "name": "Terminals",
+      "description": "Dials terminals-east and waits for the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "terminals-east",
@@ -480,8 +1187,8 @@
     {
       "unique-id": "external-uplink-scheme-a-east",
       "node-type": "actor",
-      "name": "External endpoint (scheme-a.east.example:9001)",
-      "description": "uplink-scheme-a-east dials out over one bidirectional socket",
+      "name": "Scheme A",
+      "description": "uplink-scheme-a-east dials it and reads the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a-east",
@@ -493,8 +1200,8 @@
     {
       "unique-id": "external-uplink-scheme-a2-east",
       "node-type": "actor",
-      "name": "External endpoint (scheme-a-2.east.example:9001)",
-      "description": "uplink-scheme-a2-east dials out over one bidirectional socket",
+      "name": "Scheme A, second endpoint",
+      "description": "uplink-scheme-a2-east dials it and reads the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a2-east",
@@ -506,8 +1213,8 @@
     {
       "unique-id": "external-uplink-scheme-b-east",
       "node-type": "actor",
-      "name": "External endpoint (scheme-b.east.example:9002)",
-      "description": "uplink-scheme-b-east dials out over one bidirectional socket",
+      "name": "Scheme B",
+      "description": "uplink-scheme-b-east dials it and reads the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-b-east",
@@ -519,8 +1226,8 @@
     {
       "unique-id": "external-terminals-west",
       "node-type": "actor",
-      "name": "External clients (:8583)",
-      "description": "Dial terminals-west over one bidirectional socket each",
+      "name": "Terminals",
+      "description": "Dials terminals-west and waits for the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "terminals-west",
@@ -532,8 +1239,8 @@
     {
       "unique-id": "external-uplink-scheme-a-west",
       "node-type": "actor",
-      "name": "External endpoint (scheme-a.west.example:9001)",
-      "description": "uplink-scheme-a-west dials out over one bidirectional socket",
+      "name": "Scheme A",
+      "description": "uplink-scheme-a-west dials it and reads the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a-west",
@@ -545,8 +1252,8 @@
     {
       "unique-id": "external-uplink-scheme-b-west",
       "node-type": "actor",
-      "name": "External endpoint (scheme-b.west.example:9002)",
-      "description": "uplink-scheme-b-west dials out over one bidirectional socket",
+      "name": "Scheme B",
+      "description": "uplink-scheme-b-west dials it and reads the reply on the same socket",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-b-west",
@@ -566,11 +1273,13 @@
             "node": "external-terminals-east"
           },
           "destination": {
-            "node": "terminals-east"
+            "node": "terminals-east",
+            "interfaces": [
+              "terminals-east-socket"
+            ]
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "terminals-east",
@@ -584,14 +1293,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a-east"
+            "node": "uplink-scheme-a-east",
+            "interfaces": [
+              "uplink-scheme-a-east-socket"
+            ]
           },
           "destination": {
             "node": "external-uplink-scheme-a-east"
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a-east",
@@ -605,14 +1316,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a2-east"
+            "node": "uplink-scheme-a2-east",
+            "interfaces": [
+              "uplink-scheme-a2-east-socket"
+            ]
           },
           "destination": {
             "node": "external-uplink-scheme-a2-east"
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a2-east",
@@ -626,14 +1339,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-b-east"
+            "node": "uplink-scheme-b-east",
+            "interfaces": [
+              "uplink-scheme-b-east-socket"
+            ]
           },
           "destination": {
             "node": "external-uplink-scheme-b-east"
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-b-east",
@@ -650,11 +1365,13 @@
             "node": "external-terminals-west"
           },
           "destination": {
-            "node": "terminals-west"
+            "node": "terminals-west",
+            "interfaces": [
+              "terminals-west-socket"
+            ]
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "terminals-west",
@@ -668,14 +1385,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a-west"
+            "node": "uplink-scheme-a-west",
+            "interfaces": [
+              "uplink-scheme-a-west-socket"
+            ]
           },
           "destination": {
             "node": "external-uplink-scheme-a-west"
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-a-west",
@@ -689,14 +1408,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-b-west"
+            "node": "uplink-scheme-b-west",
+            "interfaces": [
+              "uplink-scheme-b-west-socket"
+            ]
           },
           "destination": {
             "node": "external-uplink-scheme-b-west"
           }
         }
       },
-      "protocol": "TCP",
       "metadata": {
         "fluxrig": {
           "gear": "uplink-scheme-b-west",
@@ -710,6 +1431,10 @@
         "composed-of": {
           "container": "zone-region-east",
           "nodes": [
+            "external-terminals-east",
+            "external-uplink-scheme-a-east",
+            "external-uplink-scheme-a2-east",
+            "external-uplink-scheme-b-east",
             "rack-east",
             "mixer"
           ]
@@ -722,6 +1447,9 @@
         "composed-of": {
           "container": "zone-region-west",
           "nodes": [
+            "external-terminals-west",
+            "external-uplink-scheme-a-west",
+            "external-uplink-scheme-b-west",
             "rack-west"
           ]
         }
@@ -777,10 +1505,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "terminals-east"
+            "node": "terminals-east",
+            "interfaces": [
+              "terminals-east-out"
+            ]
           },
           "destination": {
-            "node": "decode-east"
+            "node": "decode-east",
+            "interfaces": [
+              "decode-east-in"
+            ]
           }
         }
       },
@@ -800,10 +1534,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-east"
+            "node": "decode-east",
+            "interfaces": [
+              "decode-east-out"
+            ]
           },
           "destination": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-in"
+            ]
           }
         }
       },
@@ -823,10 +1563,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_scheme_a"
+            ]
           },
           "destination": {
-            "node": "encode-scheme-a-east"
+            "node": "encode-scheme-a-east",
+            "interfaces": [
+              "encode-scheme-a-east-in"
+            ]
           }
         }
       },
@@ -846,10 +1592,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-scheme-a-east"
+            "node": "encode-scheme-a-east",
+            "interfaces": [
+              "encode-scheme-a-east-out"
+            ]
           },
           "destination": {
-            "node": "uplink-scheme-a-east"
+            "node": "uplink-scheme-a-east",
+            "interfaces": [
+              "uplink-scheme-a-east-in"
+            ]
           }
         }
       },
@@ -869,10 +1621,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_scheme_a2"
+            ]
           },
           "destination": {
-            "node": "encode-scheme-a2-east"
+            "node": "encode-scheme-a2-east",
+            "interfaces": [
+              "encode-scheme-a2-east-in"
+            ]
           }
         }
       },
@@ -892,10 +1650,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-scheme-a2-east"
+            "node": "encode-scheme-a2-east",
+            "interfaces": [
+              "encode-scheme-a2-east-out"
+            ]
           },
           "destination": {
-            "node": "uplink-scheme-a2-east"
+            "node": "uplink-scheme-a2-east",
+            "interfaces": [
+              "uplink-scheme-a2-east-in"
+            ]
           }
         }
       },
@@ -915,10 +1679,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_scheme_b"
+            ]
           },
           "destination": {
-            "node": "encode-scheme-b-east"
+            "node": "encode-scheme-b-east",
+            "interfaces": [
+              "encode-scheme-b-east-in"
+            ]
           }
         }
       },
@@ -938,10 +1708,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-scheme-b-east"
+            "node": "encode-scheme-b-east",
+            "interfaces": [
+              "encode-scheme-b-east-out"
+            ]
           },
           "destination": {
-            "node": "uplink-scheme-b-east"
+            "node": "uplink-scheme-b-east",
+            "interfaces": [
+              "uplink-scheme-b-east-in"
+            ]
           }
         }
       },
@@ -961,10 +1737,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a-east"
+            "node": "uplink-scheme-a-east",
+            "interfaces": [
+              "uplink-scheme-a-east-out"
+            ]
           },
           "destination": {
-            "node": "decode-scheme-a-east"
+            "node": "decode-scheme-a-east",
+            "interfaces": [
+              "decode-scheme-a-east-in"
+            ]
           }
         }
       },
@@ -984,10 +1766,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a2-east"
+            "node": "uplink-scheme-a2-east",
+            "interfaces": [
+              "uplink-scheme-a2-east-out"
+            ]
           },
           "destination": {
-            "node": "decode-scheme-a-east"
+            "node": "decode-scheme-a-east",
+            "interfaces": [
+              "decode-scheme-a-east-in"
+            ]
           }
         }
       },
@@ -1007,10 +1795,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-scheme-a-east"
+            "node": "decode-scheme-a-east",
+            "interfaces": [
+              "decode-scheme-a-east-out"
+            ]
           },
           "destination": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-in_reply"
+            ]
           }
         }
       },
@@ -1030,10 +1824,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-b-east"
+            "node": "uplink-scheme-b-east",
+            "interfaces": [
+              "uplink-scheme-b-east-out"
+            ]
           },
           "destination": {
-            "node": "decode-scheme-b-east"
+            "node": "decode-scheme-b-east",
+            "interfaces": [
+              "decode-scheme-b-east-in"
+            ]
           }
         }
       },
@@ -1053,10 +1853,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-scheme-b-east"
+            "node": "decode-scheme-b-east",
+            "interfaces": [
+              "decode-scheme-b-east-out"
+            ]
           },
           "destination": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-in_reply"
+            ]
           }
         }
       },
@@ -1076,10 +1882,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_response"
+            ]
           },
           "destination": {
-            "node": "encode-replies-east"
+            "node": "encode-replies-east",
+            "interfaces": [
+              "encode-replies-east-in"
+            ]
           }
         }
       },
@@ -1099,10 +1911,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-replies-east"
+            "node": "encode-replies-east",
+            "interfaces": [
+              "encode-replies-east-out"
+            ]
           },
           "destination": {
-            "node": "terminals-east"
+            "node": "terminals-east",
+            "interfaces": [
+              "terminals-east-in"
+            ]
           }
         }
       },
@@ -1122,10 +1940,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-error"
+            ]
           },
           "destination": {
-            "node": "decline-builder-east"
+            "node": "decline-builder-east",
+            "interfaces": [
+              "decline-builder-east-in"
+            ]
           }
         }
       },
@@ -1145,10 +1969,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decline-builder-east"
+            "node": "decline-builder-east",
+            "interfaces": [
+              "decline-builder-east-out"
+            ]
           },
           "destination": {
-            "node": "encode-replies-east"
+            "node": "encode-replies-east",
+            "interfaces": [
+              "encode-replies-east-in"
+            ]
           }
         }
       },
@@ -1168,10 +1998,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "terminals-west"
+            "node": "terminals-west",
+            "interfaces": [
+              "terminals-west-out"
+            ]
           },
           "destination": {
-            "node": "decode-west"
+            "node": "decode-west",
+            "interfaces": [
+              "decode-west-in"
+            ]
           }
         }
       },
@@ -1191,10 +2027,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-west"
+            "node": "decode-west",
+            "interfaces": [
+              "decode-west-out"
+            ]
           },
           "destination": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-in"
+            ]
           }
         }
       },
@@ -1214,10 +2056,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-out_scheme_a"
+            ]
           },
           "destination": {
-            "node": "encode-scheme-a-west"
+            "node": "encode-scheme-a-west",
+            "interfaces": [
+              "encode-scheme-a-west-in"
+            ]
           }
         }
       },
@@ -1237,10 +2085,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-scheme-a-west"
+            "node": "encode-scheme-a-west",
+            "interfaces": [
+              "encode-scheme-a-west-out"
+            ]
           },
           "destination": {
-            "node": "uplink-scheme-a-west"
+            "node": "uplink-scheme-a-west",
+            "interfaces": [
+              "uplink-scheme-a-west-in"
+            ]
           }
         }
       },
@@ -1260,10 +2114,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-out_scheme_b"
+            ]
           },
           "destination": {
-            "node": "encode-scheme-b-west"
+            "node": "encode-scheme-b-west",
+            "interfaces": [
+              "encode-scheme-b-west-in"
+            ]
           }
         }
       },
@@ -1283,10 +2143,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-scheme-b-west"
+            "node": "encode-scheme-b-west",
+            "interfaces": [
+              "encode-scheme-b-west-out"
+            ]
           },
           "destination": {
-            "node": "uplink-scheme-b-west"
+            "node": "uplink-scheme-b-west",
+            "interfaces": [
+              "uplink-scheme-b-west-in"
+            ]
           }
         }
       },
@@ -1306,10 +2172,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-a-west"
+            "node": "uplink-scheme-a-west",
+            "interfaces": [
+              "uplink-scheme-a-west-out"
+            ]
           },
           "destination": {
-            "node": "decode-scheme-a-west"
+            "node": "decode-scheme-a-west",
+            "interfaces": [
+              "decode-scheme-a-west-in"
+            ]
           }
         }
       },
@@ -1329,10 +2201,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-scheme-a-west"
+            "node": "decode-scheme-a-west",
+            "interfaces": [
+              "decode-scheme-a-west-out"
+            ]
           },
           "destination": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-in_reply"
+            ]
           }
         }
       },
@@ -1352,10 +2230,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "uplink-scheme-b-west"
+            "node": "uplink-scheme-b-west",
+            "interfaces": [
+              "uplink-scheme-b-west-out"
+            ]
           },
           "destination": {
-            "node": "decode-scheme-b-west"
+            "node": "decode-scheme-b-west",
+            "interfaces": [
+              "decode-scheme-b-west-in"
+            ]
           }
         }
       },
@@ -1375,10 +2259,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decode-scheme-b-west"
+            "node": "decode-scheme-b-west",
+            "interfaces": [
+              "decode-scheme-b-west-out"
+            ]
           },
           "destination": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-in_reply"
+            ]
           }
         }
       },
@@ -1398,10 +2288,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-out_response"
+            ]
           },
           "destination": {
-            "node": "encode-replies-west"
+            "node": "encode-replies-west",
+            "interfaces": [
+              "encode-replies-west-in"
+            ]
           }
         }
       },
@@ -1421,10 +2317,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "encode-replies-west"
+            "node": "encode-replies-west",
+            "interfaces": [
+              "encode-replies-west-out"
+            ]
           },
           "destination": {
-            "node": "terminals-west"
+            "node": "terminals-west",
+            "interfaces": [
+              "terminals-west-in"
+            ]
           }
         }
       },
@@ -1444,10 +2346,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-error"
+            ]
           },
           "destination": {
-            "node": "decline-builder-west"
+            "node": "decline-builder-west",
+            "interfaces": [
+              "decline-builder-west-in"
+            ]
           }
         }
       },
@@ -1467,10 +2375,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "decline-builder-west"
+            "node": "decline-builder-west",
+            "interfaces": [
+              "decline-builder-west-out"
+            ]
           },
           "destination": {
-            "node": "encode-replies-west"
+            "node": "encode-replies-west",
+            "interfaces": [
+              "encode-replies-west-in"
+            ]
           }
         }
       },
@@ -1490,10 +2404,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_west"
+            ]
           },
           "destination": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-in"
+            ]
           }
         }
       },
@@ -1513,10 +2433,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-out_response_east"
+            ]
           },
           "destination": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-in_reply"
+            ]
           }
         }
       },
@@ -1536,10 +2462,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-out_east"
+            ]
           },
           "destination": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-in"
+            ]
           }
         }
       },
@@ -1559,10 +2491,16 @@
       "relationship-type": {
         "connects": {
           "source": {
-            "node": "conductor-east"
+            "node": "conductor-east",
+            "interfaces": [
+              "conductor-east-out_response_west"
+            ]
           },
           "destination": {
-            "node": "conductor-west"
+            "node": "conductor-west",
+            "interfaces": [
+              "conductor-west-in_reply"
+            ]
           }
         }
       },
@@ -1585,7 +2523,10 @@
             "node": "rack-east"
           },
           "destination": {
-            "node": "mixer"
+            "node": "mixer",
+            "interfaces": [
+              "mixer-bus"
+            ]
           }
         }
       },
@@ -1606,7 +2547,10 @@
             "node": "rack-west"
           },
           "destination": {
-            "node": "mixer"
+            "node": "mixer",
+            "interfaces": [
+              "mixer-bus"
+            ]
           }
         }
       },

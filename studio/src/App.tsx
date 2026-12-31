@@ -33,6 +33,7 @@ const RegistryPage = lazy(() => import('./registry/Registry').then((m) => ({ def
 const OldRegistryAddress = lazy(() => import('./registry/Registry').then((m) => ({ default: m.OldRegistryAddress })));
 const MixerPage = lazy(() => import('./mixer/Mixer').then((m) => ({ default: m.MixerPage })));
 const AuditPage = lazy(() => import('./audit/Audit').then((m) => ({ default: m.AuditPage })));
+const ControlsPage = lazy(() => import('./audit/Controls').then((m) => ({ default: m.ControlsPage })));
 const OldAuditAddress = lazy(() => import('./audit/Audit').then((m) => ({ default: m.OldAuditAddress })));
 const MessagePage = lazy(() => import('./traffic/MessagePage').then((m) => ({ default: m.MessagePage })));
 
@@ -98,6 +99,7 @@ function Gate() {
         <Route path="registry/gear/:id" element={<OldRegistryAddress view="types" />} />
         <Route path="mixer" element={<MixerPage />} />
         <Route path="audit" element={writer(<AuditPage />)} />
+        <Route path="audit/controls" element={writer(<ControlsPage />)} />
         <Route path="audit/:seq" element={writer(<OldAuditAddress />)} />
         {/* The pages of the plug-ins this build was made with. */}
         {pluginSections().flatMap((p) =>
