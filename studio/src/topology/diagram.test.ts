@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import fixture from './__fixtures__/payment_switch.json';
+import calm13Fixture from './__fixtures__/payment_switch_calm13.json';
 import nestedFixture from './__fixtures__/nested_placement.json';
 import { ARRANGEMENTS, bestFit, draw, nodeInfo, paint, relationshipInfo, sizeOf, type Architecture } from './diagram';
 import { layOut, type Box } from './layout';
@@ -8,6 +9,56 @@ import { portsOf, type Port, type PortRow } from './ports';
 import type { Rack } from './state';
 
 const arch = fixture as unknown as Architecture;
+
+describe('the protocol of a relationship', () => {
+  // CALM 1.4, as the Mixer writes it: the protocol is on the interface that
+  // the relationship names, on either end.
+  const doc = {
+    nodes: [
+      { 'unique-id': 'mixer', interfaces: [{ 'unique-id': 'mixer-bus', type: 'bus', role: 'server', protocol: 'NATS' }] },
+      { 'unique-id': 'rack-a' },
+      {
+        'unique-id': 'uplink',
+        interfaces: [
+          { 'unique-id': 'uplink-in', type: 'port', name: 'in', direction: 'in' },
+          { 'unique-id': 'uplink-socket', type: 'socket', role: 'client', protocol: 'TLS', host: 'scheme.example', port: 9001 },
+        ],
+      },
+      { 'unique-id': 'encode', interfaces: [{ 'unique-id': 'encode-out', type: 'port', name: 'out', direction: 'out' }] },
+      { 'unique-id': 'external-uplink' },
+    ],
+    relationships: [
+      {
+        'unique-id': 'socket-uplink',
+        description: 'socket scheme.example:9001',
+        'relationship-type': { connects: { source: { node: 'uplink', interfaces: ['uplink-socket'] }, destination: { node: 'external-uplink' } } },
+        metadata: { fluxrig: { kind: 'socket', gear: 'uplink' } },
+      },
+      {
+        'unique-id': 'bus-rack-a',
+        'relationship-type': { connects: { source: { node: 'rack-a' }, destination: { node: 'mixer', interfaces: ['mixer-bus'] } } },
+        metadata: { fluxrig: { kind: 'bus' } },
+      },
+      {
+        'unique-id': 'wire-encode-uplink',
+        'relationship-type': { connects: { source: { node: 'encode', interfaces: ['encode-out'] }, destination: { node: 'uplink', interfaces: ['uplink-in'] } } },
+        metadata: { fluxrig: { kind: 'wire', from_port: 'out', to_port: 'in' } },
+      },
+    ],
+  } as unknown as Architecture;
+
+  it('comes from the interface the relationship names', () => {
+    const rels = relationshipInfo(doc);
+    expect(rels.get('socket-uplink')?.protocol).toBe('TLS');
+    expect(rels.get('bus-rack-a')?.protocol).toBe('NATS');
+    expect(rels.get('wire-encode-uplink')?.protocol, 'a port names no protocol').toBeUndefined();
+  });
+
+  it('is still read from a relationship of a CALM 1.3 document', () => {
+    const socket = [...relationshipInfo(calm13Fixture as unknown as Architecture).values()].find((r) => r.kind === 'socket');
+    expect(socket?.protocol).toBe('TCP');
+  });
+});
 
 describe('diagram', () => {
   it('draws every node and leaves nothing a strict Content Security Policy refuses', async () => {
@@ -182,7 +233,7 @@ describe('diagram', () => {
       expect(svg.querySelector('.calm-io[data-edge-id="socket-terminals-east"]')!.classList.contains('calm-io-server')).toBe(true);
       expect(svg.querySelector('.calm-io[data-edge-id="socket-uplink-scheme-a-east"]')!.classList.contains('calm-io-client')).toBe(true);
       expect(svg.querySelector('.calm-io[data-edge-id="socket-uplink-scheme-a-east"] > title')?.textContent).toBe(
-        'TCP client: uplink-scheme-a-east connects to scheme-a.east.example:9001',
+        'TLS client: uplink-scheme-a-east connects to scheme-a.east.example:9001',
       );
       // Selecting the socket marks its square too.
       paint(svg, nodeInfo(arch), new Map(), { kind: 'edge', id: 'socket-terminals-east' });

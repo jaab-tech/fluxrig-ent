@@ -63,8 +63,33 @@ export type RelInfo = {
   gear?: string;
 };
 
+// The protocol of a relationship. CALM 1.4 has it on an interface of a node, and
+// the relationship names that interface: the socket of an I/O gear, or the bus
+// of the Mixer. A document written for CALM 1.3 has it on the relationship.
+function protocols(arch: Architecture): (r: NonNullable<Architecture['relationships']>[number]) => string | undefined {
+  const byInterface = new Map<string, string>();
+  for (const n of arch.nodes ?? []) {
+    for (const i of n.interfaces ?? []) {
+      if (n['unique-id'] && i['unique-id'] && i.protocol) byInterface.set(`${n['unique-id']}\u0000${i['unique-id']}`, i.protocol);
+    }
+  }
+  return (r) => {
+    const old = (r as { protocol?: unknown }).protocol;
+    if (typeof old === 'string') return old;
+    const c = r['relationship-type']?.connects;
+    for (const end of [c?.destination, c?.source]) {
+      for (const id of end?.interfaces ?? []) {
+        const p = byInterface.get(`${end?.node}\u0000${id}`);
+        if (p) return p;
+      }
+    }
+    return undefined;
+  };
+}
+
 export function relationshipInfo(arch: Architecture): Map<string, RelInfo> {
   const out = new Map<string, RelInfo>();
+  const protocolOf = protocols(arch);
   for (const r of arch.relationships ?? []) {
     const id = r['unique-id'];
     const c = r['relationship-type']?.connects;
@@ -75,7 +100,7 @@ export function relationshipInfo(arch: Architecture): Map<string, RelInfo> {
       id,
       kind: str(f.kind) ?? 'connects',
       description: r.description ?? '',
-      protocol: r.protocol,
+      protocol: protocolOf(r),
       source: c.source.node,
       destination: c.destination.node,
       fromPort: str(f.from_port),
