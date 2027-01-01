@@ -2,6 +2,15 @@
 
 # Changelog
 
+## [v0.5.1] - 2027-01-01
+
+### Changed
+
+- **Built for fluxrig v0.22.0.** The Mixer behind Studio searches the stored
+  taps with far less memory and more than one search at a time, and the
+  typed API client names the two new settings: `retry_wait` of a wire and
+  `telemetry.trace_sample_ratio`. The screens do not change.
+
 ## [v0.5.0] - 2026-12-31
 
 ### Added
